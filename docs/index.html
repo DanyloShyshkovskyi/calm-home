@@ -22,7 +22,7 @@
   html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 Inter, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; transition: background .5s ease, color .5s ease; min-height: 100vh; }
   button { font: inherit; color: inherit; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 140px; }
+  .wrap { max-width: 780px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 140px; }
   svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
   header { display: flex; align-items: center; gap: 12px; margin: 4px 4px 16px; }
@@ -2330,9 +2330,7 @@ window.SIM = (function () {
   ];
   var BY = {}; CARDS.forEach(function (c) { BY[c[0]] = c; });
   /* the first view: every device busy, big pieces on top, nothing empty. A phone gets the same pieces in reading order. */
-  var DEFAULT = [['light', 0, 0, 3, 4], ['media_player', 3, 0, 6, 4], ['presence', 9, 0, 3, 4],
-    ['timer', 0, 4, 6, 3], ['climate', 6, 4, 3, 3], ['lock', 9, 4, 3, 3],
-    ['vacuum', 0, 7, 6, 3], ['humidifier', 6, 7, 3, 3], ['feeder', 9, 7, 3, 3]];
+  var DEFAULT = [['light', 0, 0, 2, 2], ['timer', 2, 0, 2, 2], ['vacuum', 4, 0, 2, 3], ['climate', 0, 2, 4, 3], ['room', 4, 3, 2, 2], ['feeder', 0, 5, 3, 2], ['humidifier', 3, 5, 3, 2]];
   var svg = function (k) { return '<svg class="i" viewBox="0 0 24 24">' + ICON[k] + '</svg>'; };
   var $ = function (s) { return document.querySelector(s); };
   var board = $('#board'), cellsEl = $('#cells'), target = $('#target'), hello = $('#hello'), lib = $('#lib'), feed = $('#feed');
@@ -2538,8 +2536,8 @@ window.SIM = (function () {
   document.querySelectorAll('.seg button').forEach(function (b) {
     b.addEventListener('click', function () { dark = b.dataset.theme === 'night'; document.body.classList.toggle('dark', dark); document.querySelectorAll('.seg button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); push(); measure(); try { localStorage.setItem('calm-demo-theme', dark ? 'night' : 'day'); } catch (e) { } });
   });
-  function save() { try { localStorage.setItem('calm-demo-3', JSON.stringify(items.filter(function (r) { return !r.ghost; }).map(function (r) { return [r.kind, r.x, r.y, r.w, r.h]; }))); } catch (e) { } }
-  function load() { try { var v = JSON.parse(localStorage.getItem('calm-demo-3')); if (Array.isArray(v)) return v.filter(function (x) { return BY[x[0]]; }); } catch (e) { } return null; }
+  function save() { try { localStorage.setItem('calm-demo-4', JSON.stringify(items.filter(function (r) { return !r.ghost; }).map(function (r) { return [r.kind, r.x, r.y, r.w, r.h]; }))); } catch (e) { } }
+  function load() { try { var v = JSON.parse(localStorage.getItem('calm-demo-4')); if (Array.isArray(v)) return v.filter(function (x) { return BY[x[0]]; }); } catch (e) { } return null; }
   function start(list) {
     items.slice().forEach(function (r) { var card = r.el.querySelector('.card'); live = live.filter(function (c) { return c !== card; }); r.el.remove(); }); items = [];
     list.forEach(function (x) { piece(x[0], x[1], x[2], x[3], x[4]); });
