@@ -1,0 +1,10 @@
+const { chromium, devices } = require(process.env.PW);
+(async () => { const b = await chromium.launch(); const c = await b.newContext({ ...devices['iPhone 13'] }); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + __dirname + '/../docs/index.html'); await p.waitForTimeout(1500);
+  const vis = () => p.evaluate(() => getComputedStyle(document.querySelector('.tools')).opacity + '/' + getComputedStyle(document.querySelector('.resize')).opacity);
+  console.log('default tools', await vis()); await p.screenshot({ path: '/tmp/m1.png' });
+  const L = await p.locator('.slot').first().boundingBox(); await p.touchscreen.tap(L.x + 60, L.y + 50); await p.waitForTimeout(500);
+  console.log('tap light toggles', await p.evaluate(() => document.querySelector('.slot .card')._hass.states['light.strip'].state));
+  await p.tap('#edit'); await p.waitForTimeout(500); console.log('edit tools', await vis()); await p.screenshot({ path: '/tmp/m2.png' });
+  await p.tap('#edit'); await p.waitForTimeout(300); console.log('done tools', await vis());
+  console.log('ERR', errs); await b.close(); })();
