@@ -45,7 +45,8 @@
   .cells { position: absolute; inset: 0; pointer-events: none; }
   .target { position: absolute; left: 0; top: 0; border-radius: 22px; background: color-mix(in srgb, var(--hot) 16%, transparent); box-shadow: inset 0 0 0 2px var(--hot); opacity: 0; transition: transform .18s cubic-bezier(.3, 1.2, .5, 1), width .18s, height .18s, opacity .2s; pointer-events: none; z-index: 1; }
   .target.on { opacity: 1; }
-  .slot { position: absolute; left: 0; top: 0; z-index: 2; transition: transform .42s cubic-bezier(.3, 1.25, .5, 1), width .28s cubic-bezier(.3, .8, .4, 1), height .28s cubic-bezier(.3, .8, .4, 1), opacity .25s; }
+  .slot { position: absolute; left: 0; top: 0; z-index: 2; transition: transform .42s cubic-bezier(.3, 1.25, .5, 1), width .28s cubic-bezier(.3, .8, .4, 1), height .28s cubic-bezier(.3, .8, .4, 1), opacity .35s, scale .6s cubic-bezier(.3, 1.4, .5, 1); }
+  .slot.pre { opacity: 0; scale: .9; }
   .slot > .card { display: block; height: 100%; border-radius: 22px; transition: box-shadow .25s; }
   .slot.is-lifted { transition: width .2s, height .2s; z-index: 30; }
   .slot.is-lifted > .card { box-shadow: var(--lift); pointer-events: none; }
@@ -186,7 +187,7 @@ window.SIM = (function () {
     'light.globe': S('on', { friendly_name: 'Globe bulb', brightness: 200, color_mode: 'hs', hs_color: [270, 70], supported_color_modes: ['hs', 'color_temp'] }),
     'climate.office': S('cool', { friendly_name: 'Office AC', temperature: 22, current_temperature: 25.5, hvac_modes: ['off', 'cool', 'heat', 'dry', 'fan_only'], fan_modes: ['auto', 'low', 'high'], swing_modes: ['off', 'vertical'], target_temp_step: 0.5, min_temp: 16, max_temp: 30 }),
     'humidifier.bedroom': S('on', { friendly_name: 'Humidifier', humidity: 50, current_humidity: 41, mode: 'auto', available_modes: ['auto', 'sleep', 'boost'], min_humidity: 30, max_humidity: 80 }),
-    'vacuum.robot': S('docked', { friendly_name: 'Robot vacuum', battery_level: 100, fan_speed: 'standard', fan_speed_list: ['quiet', 'standard', 'strong', 'max'] }, 140),
+    'vacuum.robot': S('cleaning', { friendly_name: 'Robot vacuum', battery_level: 74, cleaned_area: 7, fan_speed: 'standard', fan_speed_list: ['quiet', 'standard', 'strong', 'max'] }, 140),
     'lock.front': S('locked', { friendly_name: 'Front door', battery_level: 82 }),
     'binary_sensor.front_door': S('off', { friendly_name: 'Front door contact' }),
     'button.feeder_feed': S('2024-01-01T00:00:00', { friendly_name: 'Pet feeder' }),
@@ -194,8 +195,8 @@ window.SIM = (function () {
     'input_boolean.feeder_skip': S('off', {}),
     'person.alex': S('home', { friendly_name: 'Alex', user_id: 'u1' }, 300),
     'person.sam': S('Work', { friendly_name: 'Sam', user_id: 'u2' }, 200),
-    'sensor.home_sam_distance': S('6200', { unit_of_measurement: 'm' }),
-    'sensor.home_sam_direction_of_travel': S('stationary', {}),
+    'sensor.home_sam_distance': S('3200', { unit_of_measurement: 'm' }),
+    'sensor.home_sam_direction_of_travel': S('towards', {}),
     'sensor.alex_room': S('Office', {}),
     'input_boolean.away_mode': S('off', {}), 'input_boolean.guests': S('off', {}),
     'media_player.tv': S('playing', { friendly_name: 'TV', volume_level: 0.18, is_volume_muted: false, app_name: 'YouTube', media_title: 'Lo-fi beats', source_list: ['YouTube', 'Netflix', 'Spotify', 'HDMI 1'], supported_features: 4 | 8 | 128 | 256 | 2048 | 16384 }),
@@ -2322,20 +2323,23 @@ window.SIM = (function () {
     ['lock', 'Door lock', 'green', 3, 3, { entity: 'lock.front', door_entity: 'binary_sensor.front_door' }],
     ['feeder', 'Pet feeder', 'orange', 3, 3, { entity: 'button.feeder_feed', name: 'Pet feeder', food_entity: 'sensor.feeder_food', skip_entity: 'input_boolean.feeder_skip', meals: ['07:00', '11:00', '17:00', '21:00'] }],
     ['presence', 'Who\u2019s home', 'indigo', 3, 3, { people: [{ entity: 'person.alex', room_entity: 'sensor.alex_room' }, { entity: 'person.sam', distance_entity: 'sensor.home_sam_distance', direction_entity: 'sensor.home_sam_direction_of_travel' }], away_entity: 'input_boolean.away_mode', guests_entity: 'input_boolean.guests' }],
-    ['timer', 'Timer', 'blue', 6, 3, { entity: 'timer.humidifier_run', device: 'humidifier.office', name: 'Humidifier', minutes: 60 }],
+    ['timer', 'Timer', 'blue', 6, 3, { entity: 'timer.humidifier_run', device: 'humidifier.office', name: 'Desk fan', minutes: 60 }],
     ['media_player', 'TV', 'red', 6, 3, { entity: 'media_player.tv', remote_entity: 'remote.tv' }],
     ['vacuum', 'Vacuum', 'green', 6, 3, { entity: 'vacuum.robot', rooms: [{ name: 'Kitchen', area: 12, action: 'vacuum.send_command', data: { command: 'app_segment_clean', params: [16] } }, { name: 'Hall', area: 8, action: 'vacuum.send_command', data: { command: 'app_segment_clean', params: [17] } }, { name: 'Living room', short: 'Living', area: 16 }] }],
     ['room', 'Room', 'violet', 6, 3, { name: 'Living room', entities: ['light.strip', 'light.lamp', 'light.globe'] }]
   ];
   var BY = {}; CARDS.forEach(function (c) { BY[c[0]] = c; });
-  var DEFAULT = [['light', 0, 0, 3, 3], ['lock', 3, 0, 3, 3], ['timer', 6, 0, 6, 3], ['media_player', 0, 3, 6, 3], ['presence', 6, 3, 3, 3], ['climate', 9, 3, 3, 3]];
+  /* the first view: every device busy, big pieces on top, nothing empty. A phone gets the same pieces in reading order. */
+  var DEFAULT = [['light', 0, 0, 3, 4], ['media_player', 3, 0, 6, 4], ['presence', 9, 0, 3, 4],
+    ['timer', 0, 4, 6, 3], ['climate', 6, 4, 3, 3], ['lock', 9, 4, 3, 3],
+    ['vacuum', 0, 7, 6, 3], ['humidifier', 6, 7, 3, 3], ['feeder', 9, 7, 3, 3]];
   var svg = function (k) { return '<svg class="i" viewBox="0 0 24 24">' + ICON[k] + '</svg>'; };
   var $ = function (s) { return document.querySelector(s); };
   var board = $('#board'), cellsEl = $('#cells'), target = $('#target'), hello = $('#hello'), lib = $('#lib'), feed = $('#feed');
   var items = [], live = [], dark = false, N = 12, CW = 60, uid = 0;
 
   /* ---------- the pretend Home Assistant ---------- */
-  var NAMES = { 'humidifier.office': 'Humidifier', 'button.feeder_feed': 'Pet feeder', 'input_boolean.guests': 'Guests', 'input_boolean.away_mode': 'Away mode', 'remote.tv': 'TV remote', 'timer.humidifier_run': 'Timer', 'input_boolean.feeder_skip': 'Skip next meal' };
+  var NAMES = { 'humidifier.office': 'Desk fan', 'button.feeder_feed': 'Pet feeder', 'input_boolean.guests': 'Guests', 'input_boolean.away_mode': 'Away mode', 'remote.tv': 'TV remote', 'timer.humidifier_run': 'Timer', 'input_boolean.feeder_skip': 'Skip next meal' };
   function hass() {
     return { states: Object.assign({}, states), user: { id: 'u1', name: 'Alex' }, themes: { darkMode: dark }, language: 'en', locale: { language: 'en' },
       callService: function (d, s, data) {
@@ -2361,6 +2365,12 @@ window.SIM = (function () {
     t.querySelector('code').textContent = d + '.' + s;
     feed.appendChild(t); while (feed.children.length > 3) feed.firstChild.remove();
     setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 450); }, 2600);
+  }
+  function note(text) {
+    var t = document.createElement('div'); t.className = 'toast';
+    t.innerHTML = '<i class="dot"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l2.4 5.6L20 9l-4.4 3.9L17 19l-5-3-5 3 1.4-6.1L4 9l5.6-.4z"/></svg></i><b></b>';
+    t.querySelector('b').textContent = text; feed.appendChild(t);
+    setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 450); }, 4200);
   }
   function newCard(kind, w, h) {
     var el = document.createElement('calm-home-card'); el.className = 'card';
@@ -2399,7 +2409,7 @@ window.SIM = (function () {
       place(r.el, r);
       if (moved && !quiet) { r.el.classList.remove('is-bump'); void r.el.offsetWidth; r.el.classList.add('is-bump'); }
     });
-    grow(hold ? 3 : 2);
+    grow(hold ? 3 : 1);
     hello.classList.toggle('off', items.length > 0);
     if (!hold) save();
   }
@@ -2528,8 +2538,8 @@ window.SIM = (function () {
   document.querySelectorAll('.seg button').forEach(function (b) {
     b.addEventListener('click', function () { dark = b.dataset.theme === 'night'; document.body.classList.toggle('dark', dark); document.querySelectorAll('.seg button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); push(); measure(); try { localStorage.setItem('calm-demo-theme', dark ? 'night' : 'day'); } catch (e) { } });
   });
-  function save() { try { localStorage.setItem('calm-demo-2', JSON.stringify(items.filter(function (r) { return !r.ghost; }).map(function (r) { return [r.kind, r.x, r.y, r.w, r.h]; }))); } catch (e) { } }
-  function load() { try { var v = JSON.parse(localStorage.getItem('calm-demo-2')); if (Array.isArray(v)) return v.filter(function (x) { return BY[x[0]]; }); } catch (e) { } return null; }
+  function save() { try { localStorage.setItem('calm-demo-3', JSON.stringify(items.filter(function (r) { return !r.ghost; }).map(function (r) { return [r.kind, r.x, r.y, r.w, r.h]; }))); } catch (e) { } }
+  function load() { try { var v = JSON.parse(localStorage.getItem('calm-demo-3')); if (Array.isArray(v)) return v.filter(function (x) { return BY[x[0]]; }); } catch (e) { } return null; }
   function start(list) {
     items.slice().forEach(function (r) { var card = r.el.querySelector('.card'); live = live.filter(function (c) { return c !== card; }); r.el.remove(); }); items = [];
     list.forEach(function (x) { piece(x[0], x[1], x[2], x[3], x[4]); });
@@ -2547,8 +2557,14 @@ window.SIM = (function () {
   });
   var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { var n = N; measure(); if (n !== N) reflow(); else { items.forEach(function (r) { place(r.el, r); }); settle(null, true); } }, 120); });
   try { if (localStorage.getItem('calm-demo-theme') === 'night') $('.seg [data-theme="night"]').click(); } catch (e) { }
-  measure(); start(load() || DEFAULT);
-  if (items.length < 3) $('#fab').classList.add('hint');
+  measure(); var saved = load(); start(saved || DEFAULT);
+  if (!saved) {
+    items.slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; }).forEach(function (r, i) {
+      r.el.classList.add('pre'); setTimeout(function () { r.el.classList.remove('pre'); }, 150 + i * 80);
+    });
+    setTimeout(function () { note('Everything here is live. Tap the light, or hold it.'); }, 1600);
+    setTimeout(function () { $('#fab').classList.add('hint'); }, 5200);
+  } else if (items.length < 3) $('#fab').classList.add('hint');
 })();
 </script>
 </body>
