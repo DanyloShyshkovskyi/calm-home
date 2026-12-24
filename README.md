@@ -9,6 +9,8 @@ A calm, animated card kit for [Home Assistant][home-assistant] dashboards: one l
 
 ![Calm Home cards in day and night](https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/overview.png)
 
+**[Try the live demo →](https://danyloshyshkovskyi.github.io/calm-home/)** The real cards on pretend devices, right in your browser.
+
 ## See it move
 
 | Live cards | Add a card |
