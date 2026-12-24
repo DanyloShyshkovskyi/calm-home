@@ -17,7 +17,7 @@ js = re.sub(r'/\*.*?\*/', lambda m: '' if ('Daniel' in m.group(0) or 'Mira' in m
 shadow = tok_vars.replace(':root, [data-theme="light"]', ':host, [data-theme="light"]') + '\n' + css
 glob = tok_vars.replace(':root, [data-theme="light"]', '.lx-sheet, .lx-sheet[data-theme="light"]').replace('[data-theme="dark"] {', '.lx-sheet[data-theme="dark"] {') + '\n' + css
 card = open('src/card.js').read().replace('__VERSION__', VERSION).replace('__CSS_SHADOW__', json.dumps(shadow)).replace('__CSS_GLOBAL__', json.dumps(glob))
-out = '/*! Calm Home ' + VERSION + ' | MIT | https://github.com/OWNER/calm-home */\n' + js + '\n' + card
+out = '/*! Calm Home ' + VERSION + ' | MIT | https://github.com/DanyloShyshkovskyi/calm-home */\n' + js + '\n' + card
 pathlib.Path('dist').mkdir(exist_ok=True)
 open('dist/calm-home.js', 'w').write(out)
 if len(sys.argv) > 2:  # also export the scrubbed kit sources

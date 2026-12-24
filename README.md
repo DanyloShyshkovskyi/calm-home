@@ -59,7 +59,7 @@ Every card works at every size, from 2×2 to 6×6 kit cells. Pills and second ac
 
 ## Installation
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=OWNER&repository=calm-home&category=plugin)
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=DanyloShyshkovskyi&repository=calm-home&category=plugin)
 
 1. Click the button above. It opens HACS with Calm Home ready to install.
 2. Click **Download** and reload your browser.
@@ -177,7 +177,7 @@ Every card also takes `name`, `theme` (`light` or `dark`; it follows Home Assist
 
 The timer card starts and stops the device itself. To turn the device off when the time runs out, even with the dashboard closed, import the blueprint:
 
-[![Open your Home Assistant instance and show the blueprint import dialog.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FOWNER%2Fcalm-home%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcalm-home%2Ftimer_turns_off.yaml)
+[![Open your Home Assistant instance and show the blueprint import dialog.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDanyloShyshkovskyi%2Fcalm-home%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcalm-home%2Ftimer_turns_off.yaml)
 
 Build views as **Sections** views. Drag a card's corner to resize it from 2×2 to 6×6, and it adapts.
 

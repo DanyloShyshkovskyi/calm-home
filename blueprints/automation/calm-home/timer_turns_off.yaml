@@ -5,7 +5,7 @@ blueprint:
     it runs is turned off. If the device is offline at that moment, it is turned off
     as soon as it comes back.
   domain: automation
-  source_url: https://github.com/OWNER/calm-home/blob/main/blueprints/automation/calm-home/timer_turns_off.yaml
+  source_url: https://github.com/DanyloShyshkovskyi/calm-home/blob/main/blueprints/automation/calm-home/timer_turns_off.yaml
   input:
     timer_entity:
       name: Timer helper

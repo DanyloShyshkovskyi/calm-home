@@ -645,7 +645,7 @@
   PICK.forEach(function (p) {
     var tag = 'calm-' + p[0].replace('_', '-') + '-card';
     customElements.define(tag, class extends CalmHomeCard { static get KIND() { return p[0]; } });
-    window.customCards.push({ type: tag, name: 'Calm Home \u00b7 ' + p[1], description: p[2], preview: true, documentationURL: 'https://github.com/OWNER/calm-home' });
+    window.customCards.push({ type: tag, name: 'Calm Home \u00b7 ' + p[1], description: p[2], preview: true, documentationURL: 'https://github.com/DanyloShyshkovskyi/calm-home' });
   });
   window.CalmHomeHA = { KINDS: KINDS, version: VERSION };
   console.info('%c CALM HOME %c ' + VERSION + ' ', 'background:#111214;color:#fff;border-radius:4px 0 0 4px;padding:2px 6px', 'background:#3fae7a;color:#fff;border-radius:0 4px 4px 0;padding:2px 6px');
