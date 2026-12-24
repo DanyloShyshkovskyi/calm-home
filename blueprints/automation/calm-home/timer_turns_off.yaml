@@ -1,0 +1,34 @@
+blueprint:
+  name: Calm Home · turn a device off when its timer ends
+  description: >
+    Pairs with the Calm Home timer card. When the timer helper finishes, the device
+    it runs is turned off. If the device is offline at that moment, it is turned off
+    as soon as it comes back.
+  domain: automation
+  source_url: https://github.com/OWNER/calm-home/blob/main/blueprints/automation/calm-home/timer_turns_off.yaml
+  input:
+    timer_entity:
+      name: Timer helper
+      selector: { entity: { domain: timer } }
+    device_entity:
+      name: Device
+      selector: { entity: {} }
+mode: restart
+trigger:
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: !input timer_entity
+variables:
+  device: !input device_entity
+action:
+  - if:
+      - condition: template
+        value_template: "{{ states(device) in ['unavailable', 'unknown'] }}"
+    then:
+      - wait_template: "{{ states(device) not in ['unavailable', 'unknown'] }}"
+        timeout: "02:00:00"
+        continue_on_timeout: false
+  - action: homeassistant.turn_off
+    target:
+      entity_id: !input device_entity
