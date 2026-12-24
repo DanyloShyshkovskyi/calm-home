@@ -51,10 +51,12 @@ const drag = async (p, a, z, ms = 900) => { await glide(p, a.x, a.y); await p.wa
   await scene(b, '4-sheets-night', async p => {
     mx = W / 2; my = H - 80; await p.waitForTimeout(3000);
     const L = await box(p, '.slot', 0); await glide(p, L.b.x + 60, L.b.y + 60); await p.mouse.down(); await p.waitForTimeout(700); await p.mouse.up(); await p.waitForTimeout(1200);
-    const relax = await p.evaluate(() => { const b = [...document.querySelectorAll('.lx-sheet button')].find(x => /Relax/.test(x.textContent)); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-    if (relax) { await click(p, relax.x, relax.y); await p.waitForTimeout(1500); }
+    const ru = await box(p, '.lx-sheet .rs__ruler'); await drag(p, { x: ru.x, y: ru.y }, { x: ru.x - 160, y: ru.y }, 900); await p.waitForTimeout(900);
+    const sw = await p.evaluate(() => { const b = [...document.querySelectorAll('.lx-sheet [data-scol]')]; const v = b.find(x => /violet/i.test(x.dataset.scol + x.textContent)) || b[5]; if (!v) return null; const r = v.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    if (sw) { await click(p, sw.x, sw.y); await p.waitForTimeout(1600); }
     await p.keyboard.press('Escape'); await click(p, 30, 40); await p.waitForTimeout(900);
-    const n = await box(p, '.seg [data-theme="night"]'); await click(p, n.x, n.y); await p.waitForTimeout(2600);
+    const d = await box(p, '.seg [data-theme="day"]'); await click(p, d.x, d.y); await p.waitForTimeout(2200);
+    const n = await box(p, '.seg [data-theme="night"]'); await click(p, n.x, n.y); await p.waitForTimeout(2200);
   });
   await b.close();
 })();

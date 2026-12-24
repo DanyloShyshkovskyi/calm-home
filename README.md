@@ -14,8 +14,8 @@ A calm, animated card kit for [Home Assistant][home-assistant] dashboards: one l
 | Live cards | Add a card |
 |:--:|:--:|
 | <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-1-intro.gif" alt="Cards pop in, then a light is switched off and on and the AC changes mode" width="420"> | <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-2-add.gif" alt="The + picker opens and the TV card is dragged onto the board" width="420"> |
-| **Arrange** | **Hold for more, day and night** |
-| <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-3-arrange.gif" alt="Cards are moved, make room for each other and a card is resized" width="420"> | <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-4-sheets-night.gif" alt="Holding the light opens its sheet, then the board switches to night" width="420"> |
+| **Arrange** | **Hold for more, night and day** |
+| <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-3-arrange.gif" alt="Cards are moved, make room for each other and a card is resized" width="420"> | <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-4-sheets-night.gif" alt="Holding the light opens its sheet, the ruler sets 83% and violet, then day and back to night" width="420"> |
 
 ## What is Calm Home?
 
