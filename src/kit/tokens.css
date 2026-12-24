@@ -1,0 +1,120 @@
+/* Calm Home UI kit — generated from tokens.json */
+:root, [data-theme="light"] {
+  --bg: #eef0f3;
+  --surface: #ffffff;
+  --surface-off: #f6f7f9;
+  --surface-sunk: #e4e7eb;
+  --ink: #1c1c1e;
+  --ink-2: #2a2b30;
+  --muted: #5f6168;
+  --faint: #b0b4bb;
+  --accent: #1c1c1e;
+  --on-accent: #ffffff;
+  --nav: #1c1c1e;
+  --on-nav: #ffffff;
+  --ok: #2f9e5b;
+  --warn: #b85c00;
+  --alert: #b23a1e;
+  --alert-tint: #fde8e3;
+  --tint-amber: #fff1cc;
+  --icon-amber: #b7791f;
+  --tint-violet: #f1e6ff;
+  --icon-violet: #7c4dbd;
+  --tint-coral: #ffe4dc;
+  --icon-coral: #c2512e;
+  --tint-neutral: #e4e7eb;
+  --icon-neutral: #6b6f76;
+  --tint-blue: #dff1ff;
+  --icon-blue: #2b6cb0;
+  --tint-green: #dcf5e6;
+  --icon-green: #2f855a;
+  --tint-orange: #ffeacc;
+  --icon-orange: #b8650b;
+  --tint-indigo: #e6e9ff;
+  --icon-indigo: #4553b8;
+  --focus: #2b6cb0;
+  --scrim: rgba(17,18,20,0.45);
+  --shadow-none: none;
+  --shadow-sheet: 0 -8px 32px rgba(17,18,20,0.12);
+  --shadow-nav: 0 8px 24px rgba(17,18,20,0.18);
+}
+[data-theme="dark"] {
+  --bg: #111214;
+  --surface: #1c1d21;
+  --surface-off: #17181b;
+  --surface-sunk: #26282d;
+  --ink: #f2f3f5;
+  --ink-2: #d9dbe0;
+  --muted: #a3a6ad;
+  --faint: #5c5f66;
+  --accent: #f2f3f5;
+  --on-accent: #111214;
+  --nav: #2a2c31;
+  --on-nav: #f2f3f5;
+  --ok: #5fd08f;
+  --warn: #ffb35c;
+  --alert: #ff8a73;
+  --alert-tint: #3a2320;
+  --tint-amber: #3b2f16;
+  --icon-amber: #f2c46b;
+  --tint-violet: #2f2445;
+  --icon-violet: #c9a8ff;
+  --tint-coral: #40241d;
+  --icon-coral: #ff9f80;
+  --tint-neutral: #2a2c31;
+  --icon-neutral: #a3a6ad;
+  --tint-blue: #1a2c40;
+  --icon-blue: #8cc4ff;
+  --tint-green: #193326;
+  --icon-green: #7fd6a4;
+  --tint-orange: #3d2a14;
+  --icon-orange: #ffb866;
+  --tint-indigo: #23274a;
+  --icon-indigo: #a9b2ff;
+  --focus: #8cc4ff;
+  --scrim: rgba(0,0,0,0.6);
+  --shadow-sheet: 0 -8px 32px rgba(0,0,0,0.5);
+  --shadow-nav: 0 8px 24px rgba(0,0,0,0.5);
+}
+:root {
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-28: 28px;
+  --space-48: 48px;
+  --radius-sm: 14px;
+  --radius-tile: 22px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+  --size-icon-circle: 38px;
+  --size-icon-sm: 32px;
+  --size-tile-s: 64px;
+  --size-ring: 180px;
+  --size-avatar: 40px;
+  --size-tile-min: 96px;
+  --size-nav: 60px;
+  --size-tap: 44px;
+  --size-sidebar: 210px;
+  --duration-press: 150ms;
+  --duration-state: 250ms;
+  --duration-sheet: 450ms;
+  --duration-drift: 90s;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --ease-inout: ease-in-out;
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.title { font-family: var(--font-sans); font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.5px; }
+.value { font-family: var(--font-sans); font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.5px; }
+.section { font-family: var(--font-sans); font-size: 17px; line-height: 22px; font-weight: 600; }
+.tile-name { font-family: var(--font-sans); font-size: 14px; line-height: 18px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.pill { font-family: var(--font-sans); font-size: 13px; line-height: 16px; font-weight: 600; }
+.chip { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400; }
+.tv-clock { font-family: var(--font-sans); font-size: 104px; line-height: 0.95; font-weight: 700; letter-spacing: -3px; }
+.tv-value { font-family: var(--font-sans); font-size: 28px; line-height: 34px; font-weight: 700; }
+.tv-label { font-family: var(--font-sans); font-size: 18px; line-height: 24px; font-weight: 600; }
