@@ -7,7 +7,7 @@ A calm, animated card kit for [Home Assistant][home-assistant] dashboards: one l
 ![license](https://img.shields.io/badge/license-MIT-3fae7a?style=flat-square)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-41bdf5?style=flat-square&logo=home-assistant&logoColor=white)
 
-![Calm Home cards in day and night](docs/images/overview.png)
+![Calm Home cards in day and night](https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/overview.png)
 
 ## What is Calm Home?
 
@@ -46,7 +46,7 @@ Each card has its own small, literal animation, called its *material*. It shows 
 
 Every card works at every size, from 2×2 to 6×6 kit cells. Pills and second actions appear as the card grows.
 
-<img src="docs/images/sizes.png" alt="The humidifier card at every size from 2×2 to 6×6" width="720">
+<img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/sizes.png" alt="The humidifier card at every size from 2×2 to 6×6" width="720">
 
 ### States
 
