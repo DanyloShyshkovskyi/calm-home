@@ -9,6 +9,14 @@ A calm, animated card kit for [Home Assistant][home-assistant] dashboards: one l
 
 ![Calm Home cards in day and night](https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/overview.png)
 
+## See it move
+
+| Live cards | Add a card |
+|:--:|:--:|
+| <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-1-intro.gif" alt="Cards pop in, then a light is switched off and on and the AC changes mode" width="420"> | <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-2-add.gif" alt="The + picker opens and the TV card is dragged onto the board" width="420"> |
+| **Arrange** | **Hold for more, day and night** |
+| <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-3-arrange.gif" alt="Cards are moved, make room for each other and a card is resized" width="420"> | <img src="https://raw.githubusercontent.com/DanyloShyshkovskyi/calm-home/main/docs/images/demo-4-sheets-night.gif" alt="Holding the light opens its sheet, then the board switches to night" width="420"> |
+
 ## What is Calm Home?
 
 Calm Home is a set of device cards that all come from **one skeleton** and follow **one set of rules**. A timer, a light, a vacuum and a TV all look and behave like parts of the same app. Every card can be resized from 2×2 to 6×6 on the Sections grid and decides for itself what fits.
