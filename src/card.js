@@ -1,0 +1,652 @@
+/* Calm Home for Home Assistant: one custom card, many kinds.
+   type: custom:calm-home-card + kind (light, room, climate, humidifier, vacuum, lock, feeder, presence, media_player, timer),
+   or the per-kind aliases (custom:calm-light-card, …) that show up in the card picker.
+   The look and the animations come from the Calm Home kit (window.CalmHome); this file maps Home Assistant to it. */
+(function () {
+  'use strict';
+  var C = window.CalmHome, K = C._, VERSION = '__VERSION__';
+  var CSS_SHADOW = __CSS_SHADOW__, CSS_GLOBAL = __CSS_GLOBAL__;
+  var CARD_CSS = ':host{display:block;height:100%;min-height:120px;font-family:var(--font-sans);-webkit-font-smoothing:antialiased;color:var(--ink)}' +
+    '.wrap{height:100%;display:grid;grid-template:1fr/1fr}.wrap>.ch-ft{grid-column:1/-1!important;grid-row:1/-1!important;min-height:0}' +
+    '.lx__sl,[data-hidden]{display:none!important}.ch-ft{-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:pan-y}' +
+    '.cfgerr{padding:14px;border-radius:22px;background:#fff3f0;color:#8a2a17;font:13px/1.4 system-ui}';
+
+  /* ---------- page-wide setup: sheets live on document.body, so they need the styles there too ---------- */
+  var globalDone = false;
+  function ensureGlobal() {
+    if (globalDone) return; globalDone = true;
+    var s = document.createElement('style'); s.id = 'calm-home-global'; s.textContent = CSS_GLOBAL; document.head.appendChild(s);
+    if (!document.querySelector('link[data-calm-font]')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap'; l.setAttribute('data-calm-font', ''); document.head.appendChild(l); }
+  }
+
+  /* ---------- helpers ---------- */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function copy(o, ch) { var r = {}, k; for (k in o) r[k] = o[k]; for (k in ch) r[k] = ch[k]; return r; }
+  function domainOf(id) { return (id || '').split('.')[0]; }
+  function nameOf(s, fb) { return (s && s.attributes.friendly_name) || fb || ''; }
+  function agoMin(s) { return s ? Math.max(0, Math.round((Date.now() - new Date(s.last_changed).getTime()) / 60000)) : 0; }
+  function minsNow() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  function hhmmToMin(t) { var p = String(t).split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
+  function secs(m) { var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm + ':00'; }
+  function durToMin(d) { if (!d) return 0; var p = String(d).split(':').map(Number); return p.length === 3 ? p[0] * 60 + p[1] + Math.round(p[2] / 60) : +d || 0; }
+  function num(s, fb) { var v = s ? parseFloat(s.state) : NaN; return isNaN(v) ? fb : v; }
+  function hexRgb(h) { h = h.replace('#', ''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+  function hueOfHex(h) { var c = hexRgb(h).map(function (x) { return x / 255; }), mx = Math.max.apply(null, c), mn = Math.min.apply(null, c), d = mx - mn; if (!d) return 0;
+    var hh = mx === c[0] ? ((c[1] - c[2]) / d) % 6 : mx === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4; return (hh * 60 + 360) % 360; }
+  var PALETTE = ['#5b7cfa', '#e0679a', '#2fbf71', '#f2a03d', '#9b6bff', '#2fb5c4'];
+  /* who or what last changed it, in the kit's words: you, a person's name, schedule (an automation), or device */
+  function byOf(hass, s) {
+    var c = s && s.context; if (!c) return 'device';
+    if (c.user_id && hass.user && c.user_id === hass.user.id) return 'you';
+    if (c.user_id) { for (var k in hass.states) if (k.indexOf('person.') === 0 && hass.states[k].attributes.user_id === c.user_id) return nameOf(hass.states[k]).split(' ')[0]; return 'someone'; }
+    if (c.parent_id) return 'schedule';
+    return 'device';
+  }
+
+  /* ---------- light helpers ---------- */
+  var KELVIN = { warm: 2700, neutral: 4000, cool: 6000 };
+  function capsOf(s) {
+    var m = (s && s.attributes.supported_color_modes) || ['onoff'], dim = m.some(function (x) { return x !== 'onoff'; });
+    return { dim: dim ? 1 : 0, temp: m.indexOf('color_temp') >= 0 ? 1 : 0, color: m.some(function (x) { return ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'].indexOf(x) >= 0; }) ? 1 : 0 };
+  }
+  function colOf(s) {
+    var a = s.attributes;
+    if (a.color_mode === 'color_temp' || (!a.hs_color && a.color_temp_kelvin)) { var k = a.color_temp_kelvin || 3000; return k < 3300 ? 'warm' : k < 4800 ? 'neutral' : 'cool'; }
+    if (a.hs_color && a.hs_color[1] > 25) { var h = a.hs_color[0], best = 'coral', bd = 999; K.COLOURS.forEach(function (c) { var d = Math.abs(((hueOfHex(c[2]) - h + 540) % 360) - 180); if (d < bd) { bd = d; best = c[0]; } }); return best; }
+    if (a.hs_color) return 'neutral';
+    return null;
+  }
+  function colData(col, caps) {
+    if (KELVIN[col]) return caps.temp ? { color_temp_kelvin: KELVIN[col] } : caps.color ? { rgb_color: hexRgb(col === 'warm' ? '#ffb547' : col === 'neutral' ? '#ffe2b0' : '#cfe3ff') } : {};
+    var c = K.COLOURS.filter(function (x) { return x[0] === col; })[0]; return c && caps.color ? { rgb_color: hexRgb(c[2]) } : {};
+  }
+  function lightModel(card, id) {
+    var hass = card._hass, s = hass.states[id], mem = card._mem[id] || (card._mem[id] = { level: 70, col: 'warm' });
+    if (!s) return null;
+    var caps = capsOf(s), on = s.state === 'on';
+    if (on && s.attributes.brightness != null) mem.level = clamp(Math.round(s.attributes.brightness / 2.55), 1, 100);
+    if (on) { var c = colOf(s); if (c) mem.col = c; }
+    return { id: id.replace(/\W/g, '_'), entity: id, name: card._config.name || nameOf(s, id), short: (nameOf(s, id).split(' ')[0]), caps: caps, on: on, level: mem.level, col: mem.col, by: byOf(hass, s), ago: agoMin(s), last: { level: mem.level, col: mem.col } };
+  }
+  function lightOnCall(m, to) {
+    var d = { entity_id: m.entity }; if (m.caps.dim && to.level) d.brightness_pct = to.level;
+    var cd = to.col ? colData(to.col, m.caps) : {}; for (var k in cd) d[k] = cd[k];
+    return ['light', 'turn_on', d];
+  }
+
+  /* ---------- kinds ---------- */
+  var KINDS = {};
+
+  KINDS.light = {
+    domains: ['light'], grid: { columns: 6, rows: 3 },
+    model: function (card) { return lightModel(card, card._config.entity); },
+    sig: function (m) { return (m.caps.dim ? 1 : 0) + '' + m.caps.temp + m.caps.color; },
+    tile: function (card, w, h, m) { return K.tiles.light(w, h, m); },
+    draw: function (card, t, m) { K.drawLight(t, m); },
+    tap: function (card, m) {
+      if (m.on) return card.act(copy(m, { on: false }), null, [['light', 'turn_off', { entity_id: m.entity }]], { glow: 'off' });
+      var nx = K.nextOn(m), pv = copy(m, nx); card.act(pv, null, [lightOnCall(m, nx)], { glow: 'on' });
+    },
+    drag: { ok: function (m) { return m.caps.dim; }, value: function (m) { return m.on ? m.level : 0; }, at: function (m, v0, f) { return clamp(Math.round(v0 + f * 100), 1, 100); },
+      preview: function (m, v) { return copy(m, { on: true, level: v }); }, commit: function (card, m, v) { card.act(copy(m, { on: true, level: v }), 'Setting ' + v + '%…', [lightOnCall(m, { level: v })], { glow: m.on ? null : 'on' }); } },
+    click: function (card, b, m) {
+      if (b.dataset.mood) { var md = K.MOODS.filter(function (x) { return x[0] === b.dataset.mood; })[0]; return card.act(copy(m, { on: true, level: md[2], col: md[3] }), md[1] + '…', [lightOnCall(m, { level: md[2], col: m.caps.temp ? md[3] : null })], { glow: m.on ? null : 'on' }); }
+      if (b.dataset.tone) return card.act(copy(m, { on: true, col: b.dataset.tone }), 'Setting colour…', [lightOnCall(m, { col: b.dataset.tone })]);
+      if (b.hasAttribute('data-more')) return card.hold();
+    },
+    hold: function (card) {
+      var sh = K.lightSheet();
+      sh.open(card._tile, function () { return card.view(); }, function (o) {
+        var m = card.model();
+        if (o.live) { card.preview(copy(m, { on: true, level: o.level })); return sh.draw(); }
+        if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.light.drag.commit(card, m, p.level); return sh.draw(); }
+        if (o.power) KINDS.light.tap(card, m);
+        else if (o.mood) { var md = K.MOODS.filter(function (x) { return x[0] === o.mood; })[0]; card.act(copy(m, { on: true, level: md[2], col: md[3] }), md[1] + '…', [lightOnCall(m, { level: md[2], col: md[3] })]); }
+        else if (o.col) card.act(copy(m, { on: true, col: o.col }), 'Setting colour…', [lightOnCall(m, { col: o.col })]);
+        sh.draw();
+      });
+    }
+  };
+
+  KINDS.room = {
+    domains: ['light'], grid: { columns: 12, rows: 3 }, multi: true,
+    ents: function (card) { return card._config.entities || []; },
+    model: function (card) {
+      var Ls = {}, ids = [];
+      KINDS.room.ents(card).forEach(function (e) { var id = typeof e === 'string' ? e : e.entity, L = lightModel(card, id); if (!L) return; if (e.name) L.short = e.name; L.name = L.short; Ls[L.id] = L; ids.push(L.id); });
+      return { name: card._config.name || 'Room', ids: ids, Ls: Ls };
+    },
+    ctx: function (m) { K.ROOM.name = m.name; K.ROOM.ids = m.ids; m.ids.forEach(function (id) { K.LIGHTS[id] = m.Ls[id]; }); },
+    sig: function (m) { return m.ids.join(','); },
+    tile: function (card, w, h, m) { return K.tiles.room(w, h); },
+    draw: function (card, t, m) { K.drawRoom(t, m.Ls); },
+    tap: function (card, m) {
+      var anyOn = m.ids.some(function (id) { return m.Ls[id].on; }), pv = copy(m, { Ls: {} }), calls = [];
+      m.ids.forEach(function (id) { var L = m.Ls[id]; if (anyOn) { pv.Ls[id] = copy(L, { on: false }); if (L.on) calls.push(['light', 'turn_off', { entity_id: L.entity }]); } else { var nx = K.nextOn(L); pv.Ls[id] = copy(L, nx); calls.push(lightOnCall(L, nx)); } });
+      card.act(pv, anyOn ? 'Turning off…' : 'Turning on…', calls);
+    },
+    click: function (card, b, m) {
+      if (b.dataset.rl) { var L = m.Ls[b.dataset.rl], pv = copy(m, { Ls: copy(m.Ls) }); if (!L) return;
+        if (L.on) { pv.Ls[L.id] = copy(L, { on: false }); return card.act(pv, 'Turning off ' + L.short + '…', [['light', 'turn_off', { entity_id: L.entity }]]); }
+        var nx = K.nextOn(L); pv.Ls[L.id] = copy(L, nx); return card.act(pv, 'Turning on ' + L.short + '…', [lightOnCall(L, nx)]); }
+      if (b.dataset.rmood) { var md = K.MOODS.filter(function (x) { return x[0] === b.dataset.rmood; })[0], p2 = copy(m, { Ls: copy(m.Ls) }), calls = [];
+        m.ids.forEach(function (id) { var L2 = m.Ls[id]; if (!L2.caps.dim) return; p2.Ls[id] = copy(L2, { on: true, level: md[2], col: L2.caps.temp ? md[3] : L2.col }); calls.push(lightOnCall(L2, { level: md[2], col: L2.caps.temp ? md[3] : null })); });
+        return card.act(p2, md[1] + '…', calls); }
+    },
+    states: function (card) { return KINDS.room.ents(card).map(function (e) { return typeof e === 'string' ? e : e.entity; }); }
+  };
+
+  var HVAC = { cool: 'cool', heat: 'heat', dry: 'dry', fan_only: 'fan', auto: 'cool', heat_cool: 'cool' }, HVAC_BACK = { cool: 'cool', heat: 'heat', dry: 'dry', fan: 'fan_only' };
+  KINDS.climate = {
+    domains: ['climate'], grid: { columns: 6, rows: 3 }, kit: 'ac',
+    model: function (card) {
+      var s = card.st(); if (!s) return null; var a = s.attributes, on = s.state !== 'off', mem = card._mem.ac || (card._mem.ac = { mode: 'cool' });
+      if (on && HVAC[s.state]) mem.mode = HVAC[s.state];
+      var cr = card._config.temperature_entity ? num(card._hass.states[card._config.temperature_entity], a.current_temperature) : a.current_temperature;
+      return { id: 'ac', name: card._config.name || nameOf(s), on: on, mode: mem.mode, target: a.temperature != null ? a.temperature : 22, room: cr != null ? cr : (a.temperature || 22), by: byOf(card._hass, s), ago: agoMin(s), modes: a.hvac_modes || [], step: a.target_temp_step || .5, min: a.min_temp || 16, max: a.max_temp || 30, fans: a.fan_modes || [], swings: a.swing_modes || [] };
+    },
+    tile: function (card, w, h, m) { return K.tiles.ac(w, h, m); },
+    after: function (card, t, m) { t.querySelectorAll('[data-acm]').forEach(function (b) { if (m.modes.indexOf(HVAC_BACK[b.dataset.acm]) < 0) b.setAttribute('data-hidden', ''); }); },
+    draw: function (card, t, m) { K.drawAc(t, m); },
+    setT: function (card, m, v) { return card.act(copy(m, { target: v }), 'Setting ' + v + '°…', [['climate', 'set_temperature', { entity_id: card._config.entity, temperature: v }]]); },
+    tap: function (card, m) { card.act(copy(m, { on: !m.on }), m.on ? 'Turning off…' : 'Turning on…', [m.on ? ['climate', 'set_hvac_mode', { entity_id: card._config.entity, hvac_mode: 'off' }] : ['climate', 'set_hvac_mode', { entity_id: card._config.entity, hvac_mode: HVAC_BACK[m.mode] }]]); },
+    drag: { ok: function (m) { return m.on && m.mode !== 'fan'; }, value: function (m) { return m.target; }, at: function (m, v0, f) { return clamp(Math.round((v0 + f * 8) / m.step) * m.step, m.min, m.max); },
+      preview: function (m, v) { return copy(m, { target: v }); }, commit: function (card, m, v) { KINDS.climate.setT(card, m, v); } },
+    click: function (card, b, m) {
+      if (b.dataset.acm) return card.act(copy(m, { on: true, mode: b.dataset.acm }), b.textContent + '…', [['climate', 'set_hvac_mode', { entity_id: card._config.entity, hvac_mode: HVAC_BACK[b.dataset.acm] }]]);
+      if (b.dataset.act) { if (!m.on || m.mode === 'fan') return; return KINDS.climate.setT(card, m, clamp(m.target + m.step * +b.dataset.act, m.min, m.max)); }
+    },
+    hold: function (card) {
+      var sh = K.acSheet(), id = card._config.entity;
+      sh.open(card._tile, function () { return card.view(); }, function (o) {
+        var m = card.model();
+        if (o.live) { card.preview(copy(m, { target: o.target })); return sh.draw(); }
+        if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.climate.setT(card, m, p.target); return sh.draw(); }
+        if (o.power) KINDS.climate.tap(card, m);
+        else if (o.mode) card.act(copy(m, { on: true, mode: o.mode }), o.mode + '…', [['climate', 'set_hvac_mode', { entity_id: id, hvac_mode: HVAC_BACK[o.mode] }]]);
+        else if (o.fan && m.fans.length) { var f = m.fans.filter(function (x) { return String(x).toLowerCase() === String(o.fan).toLowerCase(); })[0] || m.fans[0]; card.act(copy(m, { fan: o.fan }), 'Fan ' + o.fan + '…', [['climate', 'set_fan_mode', { entity_id: id, fan_mode: f }]]); }
+        else if (o.swing != null && m.swings.length) { var sw = o.swing ? (m.swings.filter(function (x) { return x !== 'off'; })[0]) : 'off'; if (sw) card.act(copy(m, { swing: o.swing }), o.swing ? 'Swing on…' : 'Swing off…', [['climate', 'set_swing_mode', { entity_id: id, swing_mode: sw }]]); }
+        sh.draw();
+      });
+    }
+  };
+
+  var HCOL = ['#22a9d4', '#7b7cf0', '#2f7dff'], HWORD = { auto: 'Humidifying', sleep: 'Quietly humidifying', boost: 'Humidifying fast', max: 'Humidifying fast' };
+  KINDS.humidifier = {
+    domains: ['humidifier'], grid: { columns: 6, rows: 3 }, kit: 'hum',
+    model: function (card) {
+      var s = card.st(); if (!s) return null; var a = s.attributes, cfg = card._config, hs = card._hass.states;
+      var room = cfg.humidity_entity ? num(hs[cfg.humidity_entity], null) : a.current_humidity, water = 62;
+      if (cfg.water_entity && hs[cfg.water_entity]) { var w = hs[cfg.water_entity]; water = domainOf(cfg.water_entity) === 'binary_sensor' ? (w.state === 'on' ? 0 : 62) : num(w, 62); }
+      return { name: cfg.name || nameOf(s), on: s.state === 'on', mode: a.mode || (a.available_modes || ['auto'])[0], target: a.humidity != null ? a.humidity : 50, room: room != null ? room : (a.humidity || 50), water: water, by: byOf(card._hass, s), ago: agoMin(s), modes: a.available_modes || [], min: a.min_humidity || 30, max: a.max_humidity || 80 };
+    },
+    ctx: function (m) {
+      var ms = (m.modes.length ? m.modes : ['auto']).slice(0, 3);
+      K.HMODES.length = 0; ms.forEach(function (k, i) { K.HMODES.push([k, k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' '), HCOL[i % 3], HWORD[k] || 'Humidifying']); });
+    },
+    sig: function (m) { return m.modes.join(','); },
+    tile: function (card, w, h, m) { return K.tiles.hum(w, h, m); },
+    after: function (card, t, m) { if (!m.modes.length) { var p = t.querySelector('.ch-tm__presets'); if (p) p.setAttribute('data-hidden', ''); } },
+    draw: function (card, t, m) { K.drawHum(t, m); },
+    setH: function (card, m, v) { return card.act(copy(m, { target: v }), 'Setting ' + v + '%…', [['humidifier', 'set_humidity', { entity_id: card._config.entity, humidity: v }]]); },
+    tap: function (card, m) { card.act(copy(m, { on: !m.on }), m.on ? 'Turning off…' : 'Turning on…', [['humidifier', m.on ? 'turn_off' : 'turn_on', { entity_id: card._config.entity }]]); },
+    drag: { ok: function (m) { return m.on; }, value: function (m) { return m.target; }, at: function (m, v0, f) { return clamp(Math.round(v0 + f * 30), m.min, m.max); },
+      preview: function (m, v) { return copy(m, { target: v }); }, commit: function (card, m, v) { KINDS.humidifier.setH(card, m, v); } },
+    click: function (card, b, m) {
+      if (b.dataset.hmm) return card.act(copy(m, { on: true, mode: b.dataset.hmm }), b.textContent + '…', [['humidifier', 'set_mode', { entity_id: card._config.entity, mode: b.dataset.hmm }]]);
+      if (b.dataset.hact) { if (!m.on) return; return KINDS.humidifier.setH(card, m, clamp(m.target + 5 * +b.dataset.hact, m.min, m.max)); }
+    },
+    hold: function (card) {
+      var sh = K.humSheet();
+      sh.open(card._tile, function () { return card.view(); }, function (o) {
+        var m = card.model();
+        if (o.live) { card.preview(copy(m, { target: o.target })); return sh.draw(); }
+        if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.humidifier.setH(card, m, p.target); return sh.draw(); }
+        if (o.power) KINDS.humidifier.tap(card, m);
+        else if (o.mode) card.act(copy(m, { on: true, mode: o.mode }), o.mode + '…', [['humidifier', 'set_mode', { entity_id: card._config.entity, mode: o.mode }]]);
+        sh.draw();
+      });
+    }
+  };
+
+  var VST = { cleaning: 'cleaning', returning: 'returning', paused: 'paused', error: 'stuck', docked: 'docked', idle: 'docked' };
+  KINDS.vacuum = {
+    domains: ['vacuum'], grid: { columns: 12, rows: 3 }, kit: 'vac',
+    rooms: function (card) { return (card._config.rooms || []).map(function (r, i) { return { key: 'r' + i, name: r.name || 'Room ' + (i + 1), short: r.short || r.name || 'Room ' + (i + 1), area: r.area || 10, action: r.action || r.service || null, data: r.data || {} }; }); },
+    model: function (card) {
+      var s = card.st(); if (!s) return null; var a = s.attributes, cfg = card._config, hs = card._hass.states, rooms = KINDS.vacuum.rooms(card);
+      var bat = cfg.battery_entity ? num(hs[cfg.battery_entity], 100) : (a.battery_level != null ? a.battery_level : 100);
+      var area = cfg.area_entity ? num(hs[cfg.area_entity], 0) : (a.cleaned_area || 0);
+      var cur = card._mem.vrooms || ['all'];
+      return { name: cfg.name || nameOf(s), st: VST[s.state] || 'docked', bat: bat, rooms: cur, area: area, power: a.fan_speed || 'standard', last: agoMin(s), by: byOf(card._hass, s), ago: agoMin(s), roomList: rooms, fans: a.fan_speed_list || [] };
+    },
+    ctx: function (m) {
+      var all = m.roomList.reduce(function (s, r) { return s + r.area; }, 0) || 40;
+      for (var k in K.VROOMS) delete K.VROOMS[k];
+      K.VROOMS.all = ['All', 'All rooms', all]; m.roomList.forEach(function (r) { K.VROOMS[r.key] = [r.short, r.name, r.area]; });
+      K.VQUICK.length = 0; K.VQUICK.push('all'); m.roomList.slice(0, 2).forEach(function (r) { K.VQUICK.push(r.key); });
+      if (m.fans.length) { K.VPOWER.length = 0; m.fans.slice(0, 4).forEach(function (f) { K.VPOWER.push([f, String(f).charAt(0).toUpperCase() + String(f).slice(1).replace(/_/g, ' ')]); }); }
+    },
+    sig: function (m) { return m.roomList.map(function (r) { return r.name; }).join(',') + '|' + m.fans.join(','); },
+    tile: function (card, w, h, m) { return K.tiles.vac(w, h, m); },
+    draw: function (card, t, m) { K.drawVac(t, m); },
+    start: function (card, m, keys) {
+      var id = card._config.entity, calls = [];
+      if (!keys || keys.indexOf('all') >= 0 || !keys.length) calls.push(['vacuum', 'start', { entity_id: id }]);
+      else keys.forEach(function (k) { var r = m.roomList.filter(function (x) { return x.key === k; })[0]; if (r && r.action) { var p = r.action.split('.'); calls.push([p[0], p[1], copy({ entity_id: id }, r.data)]); } });
+      if (!calls.length) calls.push(['vacuum', 'start', { entity_id: id }]);
+      card._mem.vrooms = keys && keys.length ? keys : ['all'];
+      return card.act(copy(m, { st: 'cleaning', rooms: card._mem.vrooms, area: 0 }), 'Starting…', calls);
+    },
+    go: function (card, m) {
+      var id = card._config.entity;
+      if (m.st === 'cleaning') return card.act(copy(m, { st: 'paused' }), 'Pausing…', [['vacuum', 'pause', { entity_id: id }]]);
+      if (m.st === 'paused' || m.st === 'stuck') return card.act(copy(m, { st: 'cleaning' }), 'Resuming…', [['vacuum', 'start', { entity_id: id }]]);
+      if (m.st === 'returning') return card.act(copy(m, { st: 'paused' }), 'Stopping…', [['vacuum', 'stop', { entity_id: id }]]);
+      return KINDS.vacuum.start(card, m, m.rooms);
+    },
+    tap: function (card, m) { KINDS.vacuum.go(card, m); },
+    click: function (card, b, m) {
+      if (b.dataset.vroom) { if (m.st === 'cleaning' && m.rooms.length === 1 && m.rooms[0] === b.dataset.vroom) return KINDS.vacuum.go(card, m); return KINDS.vacuum.start(card, m, [b.dataset.vroom]); }
+      if (b.hasAttribute('data-vgo')) return KINDS.vacuum.go(card, m);
+      if (b.hasAttribute('data-vdock')) return card.act(copy(m, { st: 'returning' }), 'Sending home…', [['vacuum', 'return_to_base', { entity_id: card._config.entity }]]);
+    },
+    hold: function (card) {
+      var sh = K.vacSheet(), id = card._config.entity;
+      sh.open(card._tile, function () { return card.view(); }, function (o) {
+        var m = card.model();
+        if (o.power) card.act(copy(m, { power: o.power }), 'Power ' + o.power + '…', [['vacuum', 'set_fan_speed', { entity_id: id, fan_speed: o.power }]]);
+        else if (o.home) card.act(copy(m, { st: 'returning' }), 'Sending home…', [['vacuum', 'return_to_base', { entity_id: id }]]);
+        else if (o.go) { if (m.st === 'docked') KINDS.vacuum.start(card, m, o.rooms); else KINDS.vacuum.go(card, m); }
+        sh.draw();
+      });
+    }
+  };
+
+  KINDS.lock = {
+    domains: ['lock'], grid: { columns: 6, rows: 3 },
+    model: function (card) {
+      var s = card.st(); if (!s) return null; var cfg = card._config, hs = card._hass.states;
+      var door = cfg.door_entity && hs[cfg.door_entity] && hs[cfg.door_entity].state === 'on' ? 'open' : 'closed';
+      var bat = cfg.battery_entity ? num(hs[cfg.battery_entity], 100) : (s.attributes.battery_level != null ? s.attributes.battery_level : null);
+      return { name: cfg.name || nameOf(s), locked: s.state === 'locked' || s.state === 'locking', door: door, bat: bat == null ? '—' : Math.round(bat), by: byOf(card._hass, s), ago: agoMin(s), auto: 0, autoMin: 0, jammed: s.state === 'jammed' };
+    },
+    tile: function (card, w, h, m) { return K.tiles.lock(w, h); },
+    after: function (card, t, m) { if (m.bat === '—') { var b = t.querySelector('[data-l="bat"]'); if (b) b.setAttribute('data-hidden', ''); } },
+    draw: function (card, t, m) { K.drawLock(t, m); },
+    attention: function (card, m) { return m.jammed; },
+    tap: function (card, m) {
+      if (K.lockKind(m) !== 'unlocked') { var t = card._tile; t.classList.remove('is-nudge'); void t.offsetWidth; t.classList.add('is-nudge'); return; }
+      card.act(copy(m, { locked: true }), 'Locking…', [['lock', 'lock', { entity_id: card._config.entity }]]);
+    },
+    holdMs: 700, holdIf: function (m) { return K.lockKind(m) === 'locked'; },
+    hold: function (card) { var m = card.model(); card.act(copy(m, { locked: false }), 'Unlocking…', [['lock', 'unlock', { entity_id: card._config.entity }]]); },
+    click: function (card, b, m) { if (b.hasAttribute('data-lk')) return KINDS.lock.tap(card, m); }
+  };
+
+  KINDS.feeder = {
+    domains: ['button', 'script', 'input_button'], grid: { columns: 6, rows: 3 }, kit: 'feed', noWait: true,
+    model: function (card) {
+      var cfg = card._config, hs = card._hass.states, now = minsNow(), feedE = hs[cfg.entity];
+      var meals = (cfg.meals || ['07:00', '11:00', '17:00']).map(function (x) { var o = typeof x === 'string' ? { time: x } : x; return { t: hhmmToMin(o.time), p: o.portions || cfg.portions || 1 }; });
+      var skip = cfg.skip_entity && hs[cfg.skip_entity] && hs[cfg.skip_entity].state === 'on';
+      var lastT = null; if (cfg.last_fed_entity && hs[cfg.last_fed_entity]) { var d = new Date(hs[cfg.last_fed_entity].state); if (!isNaN(d)) lastT = d.getHours() * 60 + d.getMinutes(); }
+      var nextI = -1; meals.forEach(function (x, i) { x.done = x.t <= now; if (!x.done && nextI < 0) nextI = i; });
+      if (skip && nextI >= 0) meals[nextI].skip = true;
+      if (lastT == null) { var done = meals.filter(function (x) { return x.done; }); lastT = done.length ? done[done.length - 1].t : meals[meals.length - 1].t; }
+      var food = cfg.food_entity && hs[cfg.food_entity] ? (domainOf(cfg.food_entity) === 'binary_sensor' ? (hs[cfg.food_entity].state === 'on' ? 10 : 68) : num(hs[cfg.food_entity], 68)) : 68;
+      return { name: cfg.name || nameOf(feedE, 'Pet feeder'), now: now, food: food, meals: meals, lastT: lastT, lastP: 1, by: 'schedule', ago: 0, portion: card._mem.portion || cfg.portions || 1, canSkip: !!cfg.skip_entity };
+    },
+    sig: function (m) { return m.meals.length + ''; },
+    tile: function (card, w, h, m) { return K.tiles.feed(w, h, m); },
+    after: function (card, t, m) { if (!m.canSkip) { var s = t.querySelector('[data-fskip]'); if (s) s.setAttribute('data-hidden', ''); } },
+    draw: function (card, t, m) { K.drawFeed(t, m); },
+    feed: function (card, m, n) {
+      var cfg = card._config, d = domainOf(cfg.entity), calls = [];
+      if (cfg.portions_entity) calls.push([domainOf(cfg.portions_entity), 'set_value', { entity_id: cfg.portions_entity, value: n }]);
+      calls.push(d === 'script' ? ['script', 'turn_on', { entity_id: cfg.entity, variables: { portions: n } }] : [d, 'press', { entity_id: cfg.entity }]);
+      card._mem.portion = n; K.feedPour(card._tile);
+      card.act(copy(m, { lastT: m.now, food: Math.max(0, m.food - n * 2), portion: n }), 'Feeding ' + n + (n === 1 ? ' portion' : ' portions') + '…', calls);
+    },
+    skip: function (card, m) { var cfg = card._config; if (!cfg.skip_entity) return; card.act(m, 'Updating…', [[domainOf(cfg.skip_entity), 'toggle', { entity_id: cfg.skip_entity }]]); },
+    tap: function (card) { var t = card._tile; t.classList.remove('is-nudge'); void t.offsetWidth; t.classList.add('is-nudge'); },
+    click: function (card, b, m) {
+      if (b.hasAttribute('data-ffeed')) return m.food > 0 && KINDS.feeder.feed(card, m, card._config.portions || 1);
+      if (b.hasAttribute('data-fskip') || b.dataset.fmeal) return KINDS.feeder.skip(card, m);
+    },
+    hold: function (card) {
+      var sh = K.feedSheet();
+      sh.open(card._tile, function () { return card.view(); }, function (o) { var m = card.model(); if (o.feed) KINDS.feeder.feed(card, m, o.feed); else if (o.skip != null) KINDS.feeder.skip(card, m); sh.draw(); });
+    },
+    states: function (card) { var c = card._config; return [c.entity, c.food_entity, c.skip_entity, c.last_fed_entity].filter(Boolean); }
+  };
+
+  var ANG = [-50, -112, -150, -80];
+  KINDS.presence = {
+    domains: ['person'], grid: { columns: 6, rows: 3 }, kit: 'pres',
+    people: function (card) { var c = card._config; return (c.people || (c.entity ? [c.entity] : [])).map(function (p) { return typeof p === 'string' ? { entity: p } : p; }); },
+    model: function (card) {
+      var cfg = card._config, hs = card._hass.states, now = minsNow();
+      var ppl = KINDS.presence.people(card).map(function (p, i) {
+        var s = hs[p.entity]; if (!s) return null; var nm = p.name || nameOf(s, p.entity).split(' ')[0], st = s.state;
+        var km = 0; if (p.distance_entity && hs[p.distance_entity]) { var ds = hs[p.distance_entity], u = ds.attributes.unit_of_measurement; km = num(ds, 0) / (u === 'm' ? 1000 : u === 'mi' ? .621 : 1); }
+        var toward = p.direction_entity && hs[p.direction_entity] && hs[p.direction_entity].state === 'towards';
+        var o = { id: 'p' + i, name: nm, ini: nm.charAt(0).toUpperCase(), hue: p.color || PALETTE[i % PALETTE.length], ang: ANG[i % ANG.length], since: (now - agoMin(s) + 1440) % 1440, today: 0 };
+        if (st === 'home') { o.st = 'home'; o.room = p.room_entity && hs[p.room_entity] ? hs[p.room_entity].state : 'Home'; }
+        else if (toward && km > 0 && km < 30) { o.st = 'coming'; o.km = km; o.eta = Math.max(1, Math.round(km / .5)); }
+        else { o.st = 'away'; o.km = km; o.zone = st === 'not_home' ? '' : st.charAt(0).toUpperCase() + st.slice(1); }
+        return o;
+      }).filter(Boolean);
+      return { name: cfg.name || 'Home', now: now, people: ppl, away: !!(cfg.away_entity && hs[cfg.away_entity] && hs[cfg.away_entity].state === 'on'), guests: !!(cfg.guests_entity && hs[cfg.guests_entity] && hs[cfg.guests_entity].state === 'on') };
+    },
+    sig: function (m) { return m.people.map(function (p) { return p.name; }).join(','); },
+    tile: function (card, w, h, m) { return K.tiles.pres(w, h, m); },
+    after: function (card, t, m) { var c = card._config; t.querySelectorAll('[data-pmode]').forEach(function (b) { if (!c[b.dataset.pmode + '_entity']) b.setAttribute('data-hidden', ''); }); },
+    draw: function (card, t, m) { K.drawPres(t, m); },
+    mode: function (card, m, k) { var e = card._config[k + '_entity']; if (!e) return; var pv = copy(m); pv[k] = !m[k]; card.act(pv, (k === 'away' ? 'Away mode ' : 'Guests ') + (pv[k] ? 'on…' : 'off…'), [[domainOf(e), 'toggle', { entity_id: e }]]); },
+    tap: function (card) { card.hold(); },
+    click: function (card, b, m) { if (b.dataset.pmode) return KINDS.presence.mode(card, m, b.dataset.pmode); if (b.dataset.pp) return card.hold(); },
+    hold: function (card) { var sh = K.presSheet(); sh.open(card._tile, function () { return card.view(); }, function (o) { if (o.mode) KINDS.presence.mode(card, card.model(), o.mode); sh.draw(); }); },
+    states: function (card) { var c = card._config, out = [c.away_entity, c.guests_entity]; KINDS.presence.people(card).forEach(function (p) { out.push(p.entity, p.distance_entity, p.direction_entity, p.room_entity); }); return out.filter(Boolean); }
+  };
+
+  var APPS = { youtube: ['YouTube', '#ff4b4b', '#ff9d5c'], netflix: ['Netflix', '#e50914', '#7a1238'], spotify: ['Spotify', '#1ed760', '#178f86'], plex: ['Plex', '#e5a00d', '#8a5a00'], kodi: ['Kodi', '#17b2e7', '#0d5f7a'], 'prime video': ['Prime Video', '#1fa1e0', '#0f4c75'], 'disney+': ['Disney+', '#3d5bd9', '#132a7a'] };
+  var KEYS = { up: 'DPAD_UP', down: 'DPAD_DOWN', left: 'DPAD_LEFT', right: 'DPAD_RIGHT', ok: 'DPAD_CENTER', back: 'BACK', home: 'HOME' };
+  KINDS.media_player = {
+    domains: ['media_player'], grid: { columns: 6, rows: 3 }, kit: 'tv',
+    apps: function (card, s) {
+      var list = card._config.apps; if (!list) { var src = (s && s.attributes.source_list) || []; list = ['YouTube', 'Netflix', 'Spotify'].filter(function (n) { return src.some(function (x) { return x.toLowerCase() === n.toLowerCase(); }); }); if (list.length < 3) src.forEach(function (x) { if (list.length < 3 && list.indexOf(x) < 0) list.push(x); }); if (!list.length) list = ['YouTube', 'Netflix', 'Spotify']; }
+      return list.slice(0, 3).map(function (a, i) { var o = typeof a === 'string' ? { name: a } : a, k = (o.name || '').toLowerCase(), d = APPS[k] || [o.name, PALETTE[i], PALETTE[(i + 2) % 6]];
+        return { key: 'a' + i, name: o.name, source: o.source || o.name, color: o.color || d[1], color2: d[2], action: o.action, data: o.data }; });
+    },
+    model: function (card) {
+      var s = card.st(); if (!s) return null; var a = s.attributes, apps = KINDS.media_player.apps(card, s), on = ['off', 'standby', 'unavailable', 'unknown'].indexOf(s.state) < 0;
+      var cur = (a.app_name || a.source || '').toLowerCase(), hit = apps.filter(function (x) { return x.name.toLowerCase() === cur || String(x.source).toLowerCase() === cur; })[0];
+      if (hit) card._mem.app = hit.key;
+      return { name: card._config.name || nameOf(s), on: on, app: card._mem.app || apps[0].key, title: a.media_title || a.app_name || a.source || (on ? 'On' : ''), playing: s.state === 'playing', vol: a.volume_level != null ? Math.round(a.volume_level * 100) : (card._mem.vol || 20), muted: !!a.is_volume_muted, by: byOf(card._hass, s), ago: agoMin(s), apps: apps, feat: a.supported_features || 0 };
+    },
+    ctx: function (m) { K.TVAPPS.length = 0; m.apps.forEach(function (x) { K.TVAPPS.push([x.key, x.name, x.color, x.color2]); }); },
+    sig: function (m) { return m.apps.map(function (x) { return x.name; }).join(','); },
+    tile: function (card, w, h, m) { return K.tiles.tv(w, h, m); },
+    draw: function (card, t, m) { K.drawTv(t, m); },
+    tap: function (card, m) { card.act(copy(m, { on: !m.on, playing: !m.on }), m.on ? 'Turning off…' : 'Turning on…', [['media_player', m.on ? 'turn_off' : 'turn_on', { entity_id: card._config.entity }]]); },
+    app: function (card, m, key) { var a = m.apps.filter(function (x) { return x.key === key; })[0]; if (!a) return; var c = a.action ? a.action.split('.') : null;
+      card._mem.app = key; card.act(copy(m, { on: true, app: key, playing: true, title: a.name }), 'Opening ' + a.name + '…', [c ? [c[0], c[1], copy({ entity_id: card._config.entity }, a.data || {})] : ['media_player', 'select_source', { entity_id: card._config.entity, source: a.source }]]); },
+    vol: function (card, m, v) { var id = card._config.entity, calls = [];
+      if (m.feat & 4) calls.push(['media_player', 'volume_set', { entity_id: id, volume_level: clamp(v, 0, 100) / 100 }]);
+      else { var d = v - m.vol, n = Math.min(20, Math.abs(d)); for (var i = 0; i < n; i++) calls.push(['media_player', d > 0 ? 'volume_up' : 'volume_down', { entity_id: id }]); }
+      card._mem.vol = v; card.act(copy(m, { vol: v, muted: false }), 'Volume ' + v + '…', calls); },
+    click: function (card, b, m) {
+      if (b.dataset.tvapp) return KINDS.media_player.app(card, m, b.dataset.tvapp);
+      if (b.dataset.tvv) { if (!m.on) return; var up = +b.dataset.tvv > 0; return card.act(copy(m, { vol: clamp(m.vol + (up ? 2 : -2), 0, 100), muted: false }), up ? 'Louder…' : 'Quieter…', [['media_player', up ? 'volume_up' : 'volume_down', { entity_id: card._config.entity }]]); }
+    },
+    hold: function (card) {
+      var sh = K.tvSheet(), id = card._config.entity, rem = card._config.remote_entity;
+      sh.open(card._tile, function () { return card.view(); }, function (o) {
+        var m = card.model();
+        if (o.live) { card.preview(copy(m, { vol: o.vol, muted: false })); return sh.draw(); }
+        if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.media_player.vol(card, m, p.vol); return sh.draw(); }
+        if (o.power) KINDS.media_player.tap(card, m);
+        else if (o.play) card.act(copy(m, { playing: !m.playing }), m.playing ? 'Pausing…' : 'Playing…', [['media_player', 'media_play_pause', { entity_id: id }]]);
+        else if (o.mute) card.act(copy(m, { muted: !m.muted }), m.muted ? 'Unmuting…' : 'Muting…', [['media_player', 'volume_mute', { entity_id: id, is_volume_muted: !m.muted }]]);
+        else if (o.app) KINDS.media_player.app(card, m, o.app);
+        else if (o.key) { if (rem) card.call('remote', 'send_command', { entity_id: rem, command: KEYS[o.key] || o.key }); return; }
+        sh.draw();
+      });
+      if (!rem) sh.el.querySelectorAll('[data-rk]').forEach(function (b) { b.disabled = true; });
+    }
+  };
+
+  KINDS.timer = {
+    domains: ['timer'], grid: { columns: 12, rows: 3 }, wet: true,
+    model: function (card) {
+      var s = card.st(); if (!s) return null; var a = s.attributes, cfg = card._config, run = s.state === 'active' || s.state === 'paused';
+      var total = durToMin(a.duration) || cfg.minutes || 60, left = 0;
+      if (s.state === 'active' && a.finishes_at) left = Math.max(0, Math.ceil((new Date(a.finishes_at).getTime() - Date.now()) / 60000));
+      else if (s.state === 'paused' && a.remaining) left = durToMin(a.remaining);
+      return { name: cfg.name || nameOf(cfg.device && card._hass.states[cfg.device], nameOf(s)), running: run, left: left, total: Math.max(total, left), end: minsNow() + left };
+    },
+    tile: function (card, w, h, m) {
+      var cfg = card._config, html = K.tiles.timer(w, h), presets = cfg.presets || [15, 30, 60, 120];
+      html = html.replace('>Humidifier<', '>' + m.name.replace(/</g, '&lt;') + '<').replace('aria-label="Humidifier timer"', 'aria-label="' + m.name.replace(/"/g, '') + ' timer"');
+      return html.replace(/<div class="ch-tm__presets ch-presets" data-presets>.*?<\/div>/, '<div class="ch-tm__presets ch-presets" data-presets>' + presets.slice(0, 4).map(function (p) { return '<button data-min="' + p + '">' + (p < 60 ? p + 'm' : p / 60 + 'h') + '</button>'; }).join('') + '</div>');
+    },
+    draw: function (card, t, m) {
+      /* the kit's timer, drawn for this card only (the kit's own timer draws the whole page) */
+      var f = m.running && m.total ? m.left / m.total : 0, set = function (k, v) { var e = t.querySelector('[data-t="' + k + '"]'); if (e) e.textContent = v; };
+      var w = t.querySelector('.ch-water'); if (w && !t.closest('[data-busy]')) w.style.height = (f * 100) + '%';
+      t.classList.toggle('is-off', !m.running); var ic = t.querySelector('.ch-icon'); if (ic) ic.setAttribute('data-hue', m.running ? (card._config.hue || 'blue') : 'neutral');
+      var def = card._config.minutes || 60;
+      set('endline', m.running ? 'Off at ' + K.fm(m.end) : 'Tap for ' + K.dur(def).replace(' min', 'm'));
+      set('n', m.running ? (m.left >= 60 ? Math.floor(m.left / 60) + ':' + String(m.left % 60).padStart(2, '0') : m.left) : 'Off');
+      set('unit', m.running ? (m.left >= 60 ? 'h' : 'min') : '');
+      t.querySelectorAll('[data-go]').forEach(function (b) { b.textContent = m.running ? 'Stop' : 'Start ' + (def < 60 ? def + 'm' : def / 60 + ' h'); });
+      t.querySelectorAll('[data-presets] button').forEach(function (b) { b.setAttribute('aria-pressed', m.running && +b.dataset.min === m.total); });
+      t.querySelectorAll('[data-plus]').forEach(function (b) { b.disabled = !m.running; });
+    },
+    start: function (card, m, mins) {
+      var c = card._config, calls = []; if (c.device) calls.push(['homeassistant', 'turn_on', { entity_id: c.device }]);
+      calls.push(['timer', 'start', { entity_id: c.entity, duration: secs(mins) }]);
+      card.act(copy(m, { running: true, left: mins, total: mins, end: minsNow() + mins }), 'Setting ' + K.dur(mins) + '…', calls, { water: 100 });
+    },
+    stop: function (card, m) { var c = card._config, calls = [['timer', 'cancel', { entity_id: c.entity }]]; if (c.device && c.stop_turns_off !== false) calls.push(['homeassistant', 'turn_off', { entity_id: c.device }]); card.act(copy(m, { running: false, left: 0 }), 'Stopping…', calls, { water: 0 }); },
+    tap: function (card, m) { if (m.running) KINDS.timer.stop(card, m); else KINDS.timer.start(card, m, card._config.minutes || 60); },
+    click: function (card, b, m) {
+      if (b.dataset.min) return KINDS.timer.start(card, m, +b.dataset.min);
+      if (b.hasAttribute('data-go')) return KINDS.timer.tap(card, m);
+      if (b.hasAttribute('data-plus') && m.running) return card.act(copy(m, { left: m.left + 15, total: Math.max(m.total, m.left + 15), end: m.end + 15 }), 'Adding 15 min…', [['timer', 'change', { entity_id: card._config.entity, duration: '00:15:00' }]], { water: Math.round((m.left + 15) / Math.max(m.total, m.left + 15) * 100) });
+    },
+    states: function (card) { return [card._config.entity, card._config.device].filter(Boolean); }
+  };
+  var ALIAS = { ac: 'climate', climate: 'climate', hum: 'humidifier', vac: 'vacuum', tv: 'media_player', media: 'media_player', pres: 'presence', person: 'presence', feed: 'feeder', switch: 'light' };
+  function kindOf(cfg) {
+    var k = cfg.kind ? (ALIAS[cfg.kind] || cfg.kind) : null; if (k && KINDS[k]) return k;
+    if (cfg.entities) return 'room'; if (cfg.people) return 'presence';
+    var d = domainOf(cfg.entity); for (var n in KINDS) if (n !== 'room' && n !== 'feeder' && KINDS[n].domains.indexOf(d) >= 0) return n;
+    return null;
+  }
+
+  /* ---------- the card ---------- */
+  class CalmHomeCard extends HTMLElement {
+    constructor() { super(); this._mem = {}; this._live = null; this.pending = null; this._lock = ''; }
+    static getStubConfig(hass) { return stub(hass, this.KIND); }
+    static getConfigElement() { return document.createElement('calm-home-card-editor'); }
+    setConfig(cfg) {
+      if (!cfg) throw new Error('Missing configuration');
+      var c = copy(cfg); if (this.constructor.KIND && !c.kind) c.kind = this.constructor.KIND;
+      var k = kindOf(c); if (!k) throw new Error('Calm Home: set "kind" or an entity (light, climate, humidifier, vacuum, lock, media_player, timer, person).');
+      if (k === 'room' && !(c.entities && c.entities.length)) throw new Error('Calm Home room: add "entities" (a list of lights).');
+      if (k === 'presence' && !(c.people || c.entity)) throw new Error('Calm Home presence: add "people" (a list of person entities).');
+      if (k !== 'room' && k !== 'presence' && !c.entity) throw new Error('Calm Home ' + k + ': add "entity".');
+      this._config = c; this._kind = k; this._K = KINDS[k]; this._sig = null; if (this._hass) this.render();
+    }
+    set hass(h) { var first = !this._hass; this._hass = h; if (!this._config) return; if (first || !this._tile) this.render(); else this.update(); }
+    get hass() { return this._hass; }
+    getCardSize() { return (this._config && this._config.rows) || this._K.grid.rows; }
+    getGridOptions() { var g = this._K ? this._K.grid : { columns: 6, rows: 3 }; return { columns: g.columns, rows: g.rows, min_columns: 4, min_rows: 2 }; }
+    connectedCallback() { if (this._kind === 'timer') { var self = this; this._tick = setInterval(function () { if (self._tile) self.update(); }, 20000); } }
+    disconnectedCallback() { clearInterval(this._tick); if (this._sheet && this._sheet.tile === this._tile) this._sheet.close(); }
+    st() { return this._hass.states[this._config.entity]; }
+    ids() { return this._K.states ? this._K.states(this) : [this._config.entity].concat(['door_entity', 'battery_entity', 'water_entity', 'humidity_entity', 'temperature_entity', 'area_entity'].map(function (k) { return this._config[k]; }, this)).filter(Boolean); }
+    stamp() { var hs = this._hass.states; return this.ids().map(function (id) { var s = hs[id]; return s ? s.state + '@' + s.last_updated + JSON.stringify(s.attributes).length : '-'; }).join('|'); }
+    model() { var K2 = this._K, m = K2.model(this); if (m && K2.ctx) K2.ctx(m); return m; }
+    view() { return this._live || (this.pending && this.pending.preview) || this.model(); }
+    dark() { var t = this._config.theme; if (t === 'dark') return true; if (t === 'light') return false; return !!(this._hass.themes && this._hass.themes.darkMode); }
+    size() { var r = this.getBoundingClientRect(), cell = 64; return { w: clamp(Math.round((r.width + 8) / (cell * 0.93)) || 3, 2, 6), h: clamp(Math.round((r.height + 8) / cell) || 3, 2, 6) }; }
+    render() {
+      ensureGlobal();
+      if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
+      var m = this.model();
+      if (!m) { this.shadowRoot.innerHTML = '<style>' + CARD_CSS + '</style><div class="cfgerr">Calm Home: entity not found: ' + (this._config.entity || '') + '</div>'; this._tile = null; return; }
+      var g = this.getGridOptions(), w = Math.round((this._config.columns || g.columns) / 2), h = this._config.rows || g.rows;
+      this.shadowRoot.innerHTML = '<style>' + CSS_SHADOW + CARD_CSS + '</style><div class="wrap" data-theme="' + (this.dark() ? 'dark' : 'light') + '">' + this._K.tile(this, w, h, m) + '</div>';
+      this._wrap = this.shadowRoot.querySelector('.wrap'); this._tile = this._wrap.firstElementChild; this._sig = this._K.sig ? this._K.sig(m) : '';
+      if (this._config.name && this._kind !== 'timer') { var n = this._tile.querySelector('.ch-tm__name'); if (n) n.textContent = this._config.name; }
+      if (this._config.icon_color) this._tile.style.setProperty('--c', this._config.icon_color);
+      if (this._K.after) this._K.after(this, this._tile, m);
+      this.wire(); this._stamp = this.stamp(); this.draw(m);
+    }
+    update() {
+      if (!this._tile) return this.render();
+      var m = this.model(); if (!m) return this.render();
+      if (this._K.sig && this._K.sig(m) !== this._sig) return this.render();
+      this._wrap.setAttribute('data-theme', this.dark() ? 'dark' : 'light');
+      var st = this.stamp();
+      if (this.pending && st !== this.pending.stamp) this.settle();
+      this._stamp = st;
+      this.draw(this._live || (this.pending && this.pending.preview) || m);
+    }
+    draw(m) {
+      var t = this._tile; if (!t) return; var K2 = this._K; if (K2.ctx) K2.ctx(m);
+      K2.draw(this, t, m);
+      var s = this.st && this._config.entity ? this._hass.states[this._config.entity] : null, state = '';
+      if (this.pending) state = 'loading';
+      else if (this._lock) state = this._lock;
+      else if (s && (s.state === 'unavailable' || s.state === 'unknown')) state = 'unavailable';
+      else if (K2.attention && K2.attention(this, m)) state = 'attention';
+      else if (this._kind === 'vacuum' && m.st === 'stuck') state = 'attention';
+      if (state !== this._state || (state === 'loading' && this.pending && this.pending.note !== this._note)) { this._state = state; this._note = this.pending && this.pending.note; K.setState(t, state || null, this._note); }
+      if (this._sheet && this._sheet.tile === t && this._sheet.draw) { try { this._sheet.draw(); } catch (e) { } }
+    }
+    preview(pv) { this._live = pv; this._tile.classList.add('is-drag'); this.draw(pv); }
+    call(d, s, data) { return this._hass.callService(d, s, data); }
+    /* One continuous motion: the change shows on tap, HA catches up, the confirm only lets it finish. The last change wins. */
+    act(preview, note, calls, opts) {
+      opts = opts || {}; var self = this, t = this._tile;
+      if (this._lock === 'noresp') this._lock = '';
+      this._live = null; t.classList.remove('is-drag');
+      this.pending = { preview: preview, note: note, stamp: this.stamp(), id: Date.now() };
+      var id = this.pending.id;
+      t.classList.add('is-pouring');
+      if (opts.glow === 'on') { t.classList.remove('is-filled', 'is-done-off'); t.classList.add('is-warming'); }
+      if (opts.glow === 'off') { t.classList.add('is-gather-start'); void t.offsetWidth; t.classList.remove('is-gather-start'); t.classList.add('is-dimming'); }
+      if (opts.water != null) { var wv = t.querySelector('.ch-water'); if (wv) { wv.style.transition = 'height 2400ms cubic-bezier(.25,.6,.35,1)'; wv.style.height = opts.water + '%'; this._wrap.setAttribute('data-busy', ''); } }
+      this._glow = opts.glow || null;
+      this.draw(preview);
+      var fail = function () { if (!self.pending || self.pending.id !== id) return; self.pending = null; self._lock = 'noresp'; self.finish(); self.draw(self.model()); };
+      (calls || []).reduce(function (p, c) { return p.then(function () { return self.call(c[0], c[1], c[2]); }); }, Promise.resolve()).catch(fail);
+      if (this._K.noWait) setTimeout(function () { if (self.pending && self.pending.id === id) self.settle(); }, 1400);
+      clearTimeout(this._to); this._to = setTimeout(fail, (this._config.timeout || 10) * 1000);
+    }
+    settle() { this.pending = null; clearTimeout(this._to); this.finish(); var m = this.model(); if (m) this.draw(m); }
+    finish() {
+      var t = this._tile, g = this._glow, w = this._wrap; this._glow = null;
+      setTimeout(function () { t.classList.remove('is-pouring'); }, 1600);
+      if (w && w.hasAttribute('data-busy')) setTimeout(function () { w.removeAttribute('data-busy'); var wv = t.querySelector('.ch-water'); if (wv) wv.style.transition = ''; }, 2400);
+      if (g === 'on') { t.classList.remove('is-warming'); t.classList.add('is-filled'); }
+      if (g === 'off') { t.classList.remove('is-dimming'); t.classList.add('is-done-off'); }
+      setTimeout(function () { t.classList.remove('is-filled', 'is-done-off'); }, 900);
+    }
+    hold() { if (!this._K.hold) return; this._sheet = null; this._K.hold(this); this._sheet = this._sheetFor(); }
+    _sheetFor() { var map = { light: K.lightSheet, climate: K.acSheet, humidifier: K.humSheet, vacuum: K.vacSheet, feeder: K.feedSheet, presence: K.presSheet, media_player: K.tvSheet }; return map[this._kind] ? map[this._kind]() : null; }
+    wire() {
+      var self = this, t = this._tile, K2 = this._K, g = null, suppress = false;
+      var blocked = function () { return self._state === 'unavailable'; };
+      t.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      t.addEventListener('pointerdown', function (e) {
+        if (blocked() || e.button > 0) return;
+        var onBtn = e.target.closest('button'), m = self.view(), r = t.getBoundingClientRect();
+        g = { x: e.clientX, y: e.clientY, w: r.width, moved: false, drag: false, btn: !!onBtn, v0: K2.drag && K2.drag.ok(m) ? K2.drag.value(m) : null };
+        var lockHold = K2.holdIf && K2.holdIf(m);
+        if (onBtn && !(lockHold && onBtn.hasAttribute('data-lk'))) return;
+        if (!K2.hold) return;
+        if (K2.holdIf && !lockHold) return;
+        t.style.setProperty('--px', (e.clientX - r.left) + 'px'); t.style.setProperty('--py', (e.clientY - r.top) + 'px');
+        t.classList.add(lockHold ? 'is-holding' : 'is-pressing');
+        g.hold = setTimeout(function () {
+          if (!g || g.moved) return; t.classList.remove('is-pressing', 'is-holding'); suppress = true;
+          if (!lockHold) { t.classList.add('is-held'); setTimeout(function () { t.classList.remove('is-held'); }, 420); }
+          if (navigator.vibrate) navigator.vibrate(8); g = null; self.hold(); setTimeout(function () { suppress = false; }, 450);
+        }, K2.holdMs || 480);
+      });
+      t.addEventListener('pointermove', function (e) {
+        if (!g) return; var dx = e.clientX - g.x, dy = e.clientY - g.y;
+        if (!g.moved && Math.hypot(dx, dy) > 8) { g.moved = true; clearTimeout(g.hold); t.classList.remove('is-pressing', 'is-holding'); if (g.v0 != null && !g.btn && Math.abs(dx) > Math.abs(dy)) { g.drag = true; try { t.setPointerCapture(e.pointerId); } catch (x) { } } }
+        if (g.drag) { var m = self.model(), v = K2.drag.at(m, g.v0, dx / g.w); g.v = v; self.preview(K2.drag.preview(m, v)); }
+      });
+      var end = function () {
+        if (!g) return; clearTimeout(g.hold); t.classList.remove('is-pressing', 'is-holding');
+        if (g.drag) { suppress = true; setTimeout(function () { suppress = false; }, 50); var v = g.v, m = self.model(); self._live = null; t.classList.remove('is-drag'); if (v != null && v !== g.v0) K2.drag.commit(self, m, v); else self.draw(m); }
+        g = null;
+      };
+      t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end); t.addEventListener('pointerleave', function () { if (g && !g.drag) end(); });
+      t.addEventListener('click', function (e) {
+        if (suppress) { suppress = false; return; }
+        if (blocked()) return;
+        var b = e.target.closest('button'), m = self.view();
+        if (b) { e.stopPropagation(); if (b.disabled) return; if (K2.click) K2.click(self, b, m); return; }
+        if (self._config.tap_action === 'none') return;
+        if (self._config.tap_action === 'more-info') return self.moreInfo();
+        if (K2.tap) K2.tap(self, m);
+      });
+      t.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === t) { e.preventDefault(); t.click(); } if (e.key === 'm' && e.target === t) self.hold(); });
+    }
+    moreInfo() { var ev = new Event('hass-more-info', { bubbles: true, composed: true }); ev.detail = { entityId: this._config.entity }; this.dispatchEvent(ev); }
+  }
+
+  function stub(hass, kind) {
+    var all = Object.keys((hass && hass.states) || {}), first = function (d) { return all.filter(function (x) { return domainOf(x) === d; })[0]; };
+    var k = kind || 'light', K2 = KINDS[k];
+    if (k === 'room') return { kind: 'room', name: 'Living room', entities: all.filter(function (x) { return domainOf(x) === 'light'; }).slice(0, 3) };
+    if (k === 'presence') return { kind: 'presence', people: all.filter(function (x) { return domainOf(x) === 'person'; }).slice(0, 3) };
+    if (k === 'feeder') return { kind: 'feeder', entity: first('button') || '', meals: ['07:00', '12:00', '18:00'] };
+    if (k === 'timer') return { kind: 'timer', entity: first('timer') || '', device: first('humidifier') || first('switch') || '', minutes: 60 };
+    return { kind: k, entity: (K2 && first(K2.domains[0])) || '' };
+  }
+
+
+  /* ---------- visual editor (Home Assistant's own ha-form; lists like rooms and meals stay in YAML) ---------- */
+  var E = function (name, domain, label) { return { name: name, label: label, selector: { entity: domain ? { domain: domain } : {} } }; };
+  var KIND_OPTS = [['light', 'Light'], ['room', 'Room (several lights)'], ['climate', 'AC'], ['humidifier', 'Humidifier'], ['vacuum', 'Vacuum'], ['lock', 'Door lock'], ['feeder', 'Pet feeder'], ['presence', 'Who\u2019s home'], ['media_player', 'TV'], ['timer', 'Timer']];
+  var SCHEMA = {
+    light: [E('entity', 'light', 'Light')],
+    room: [{ name: 'entities', label: 'Lights', selector: { entity: { domain: 'light', multiple: true } } }],
+    climate: [E('entity', 'climate', 'Air conditioner'), E('temperature_entity', 'sensor', 'Room temperature (optional)')],
+    humidifier: [E('entity', 'humidifier', 'Humidifier'), E('humidity_entity', 'sensor', 'Room humidity (optional)'), E('water_entity', null, 'Water level or tank empty (optional)')],
+    vacuum: [E('entity', 'vacuum', 'Vacuum'), E('battery_entity', 'sensor', 'Battery (optional)')],
+    lock: [E('entity', 'lock', 'Lock'), E('door_entity', 'binary_sensor', 'Door contact (optional)'), E('battery_entity', 'sensor', 'Battery (optional)')],
+    feeder: [E('entity', ['button', 'input_button', 'script'], 'Feed button or script'), E('food_entity', null, 'Food level or low-food sensor (optional)'), E('skip_entity', 'input_boolean', 'Skip next meal (optional)'), E('last_fed_entity', 'sensor', 'Last fed (optional)'), E('portions_entity', 'number', 'Portions (optional)'), { name: 'portions', label: 'Portions for Feed now', selector: { number: { min: 1, max: 10, mode: 'box' } } }],
+    presence: [{ name: 'people', label: 'People', selector: { entity: { domain: 'person', multiple: true } } }, E('away_entity', 'input_boolean', 'Away mode (optional)'), E('guests_entity', 'input_boolean', 'Guests (optional)')],
+    media_player: [E('entity', 'media_player', 'TV'), E('remote_entity', 'remote', 'Remote, for the d-pad (optional)')],
+    timer: [E('entity', 'timer', 'Timer helper'), E('device', null, 'Device it runs'), { name: 'minutes', label: 'Tap starts (minutes)', selector: { number: { min: 1, max: 480, mode: 'box' } } }]
+  };
+  var COMMON = [{ name: 'name', label: 'Name (optional)', selector: { text: {} } }, { name: 'theme', label: 'Theme', selector: { select: { mode: 'dropdown', options: [{ value: '', label: 'Follow Home Assistant' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] } } }];
+  class CalmHomeEditor extends HTMLElement {
+    setConfig(c) { this._config = c; this.draw(); }
+    set hass(h) { this._hass = h; if (this._form) this._form.hass = h; else this.draw(); }
+    draw() {
+      if (!this._config || !this._hass) return;
+      var k = kindOf(this._config) || 'light', schema = [{ name: 'kind', label: 'Card', selector: { select: { mode: 'dropdown', options: KIND_OPTS.map(function (o) { return { value: o[0], label: o[1] }; }) } } }].concat(SCHEMA[k] || [], COMMON);
+      var data = copy(this._config, { kind: k }); if (k === 'presence' && data.people) data.people = data.people.map(function (p) { return typeof p === 'string' ? p : p.entity; });
+      if (k === 'room' && data.entities) data.entities = data.entities.map(function (p) { return typeof p === 'string' ? p : p.entity; });
+      if (!customElements.get('ha-form')) { this.innerHTML = '<p style="padding:8px">Edit this card in YAML.</p>'; return; }
+      if (!this._form) { this._form = document.createElement('ha-form'); this._form.computeLabel = function (s) { return s.label || s.name; }; this.appendChild(this._form);
+        var self = this; this._form.addEventListener('value-changed', function (e) { self.changed(e.detail.value); });
+        this._note = document.createElement('p'); this._note.style.cssText = 'margin:12px 4px 0;color:var(--secondary-text-color);font-size:13px'; this.appendChild(this._note); }
+      this._form.hass = this._hass; this._form.schema = schema; this._form.data = data;
+      this._note.textContent = { vacuum: 'Rooms: add them in YAML (name, area, and the service that cleans that room).', feeder: 'Meal times: add "meals" in YAML, e.g. 07:00, 11:00, 17:00.', presence: 'Distance, direction and room per person: add them in YAML.', media_player: 'App buttons follow the TV\u2019s source list; set "apps" in YAML to choose.' }[k] || '';
+    }
+    changed(v) {
+      var c = copy(this._config), old = kindOf(c);
+      for (var key in v) { if (v[key] === '' || v[key] == null) delete c[key]; else c[key] = v[key]; }
+      if (v.kind && v.kind !== old) { c = copy(stub(this._hass, v.kind), { type: c.type }); if (this._config.name) c.name = this._config.name; }
+      if (old === 'presence' && c.people && this._config.people) { var prev = {}; this._config.people.forEach(function (p) { if (typeof p !== 'string') prev[p.entity] = p; }); c.people = c.people.map(function (e) { return prev[e] || e; }); }
+      if (old === 'room' && c.entities && this._config.entities) { var pr = {}; this._config.entities.forEach(function (p) { if (typeof p !== 'string') pr[p.entity] = p; }); c.entities = c.entities.map(function (e) { return pr[e] || e; }); }
+      this._config = c; this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: c }, bubbles: true, composed: true })); this.draw();
+    }
+  }
+  customElements.define('calm-home-card-editor', CalmHomeEditor);
+
+  customElements.define('calm-home-card', class extends CalmHomeCard { });
+  var PICK = [['light', 'Light', 'A light with a warm glow: tap, drag to dim, hold for colours.'], ['room', 'Room', 'All the lights of a room in one card, with moods.'], ['climate', 'AC', 'Air conditioner with airflow, modes and a temperature ruler.'],
+    ['humidifier', 'Humidifier', 'Target humidity with rising mist and modes.'], ['vacuum', 'Vacuum', 'Robot vacuum with a spinning side brush, rooms and power.'], ['lock', 'Door lock', 'Hold to unlock, tap to lock, door and battery.'],
+    ['feeder', 'Pet feeder', 'Next meal, today\u2019s meals and a feed-now button.'], ['presence', 'Who\u2019s home', 'Who is home, who is on the way, and house modes.'], ['media_player', 'TV', 'Volume, apps, floating notes and a remote.'], ['timer', 'Timer', 'Run a device for a while; water drains as time runs out.']];
+  window.customCards = window.customCards || [];
+  PICK.forEach(function (p) {
+    var tag = 'calm-' + p[0].replace('_', '-') + '-card';
+    customElements.define(tag, class extends CalmHomeCard { static get KIND() { return p[0]; } });
+    window.customCards.push({ type: tag, name: 'Calm Home \u00b7 ' + p[1], description: p[2], preview: true, documentationURL: 'https://github.com/OWNER/calm-home' });
+  });
+  window.CalmHomeHA = { KINDS: KINDS, version: VERSION };
+  console.info('%c CALM HOME %c ' + VERSION + ' ', 'background:#111214;color:#fff;border-radius:4px 0 0 4px;padding:2px 6px', 'background:#3fae7a;color:#fff;border-radius:0 4px 4px 0;padding:2px 6px');
+})();
