@@ -1029,3 +1029,10 @@ body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: v
 .tv-sheet .rs__tile[aria-pressed="true"] .tv-sheet__dot { background: #fff !important; }
 .tv-sheet .rs__wl span small, .tv-sheet .rs__wtxt small { font-size: .3em; vertical-align: .9em; }
 .tv-sheet .rs__wl span { font-size: 64px; }
+
+/* Room sheet: one light card per row. The list scrolls in JS (rsSwipe), so a pull down at the top can close the sheet like iOS. */
+.rm-sheet .lx-sheet__p { max-height: 90vh; display: flex; flex-direction: column; background: var(--bg); }   /* page colour, so off cards stand out like on the dashboard */
+.rm-sheet.is-on .lx__bulb { background: color-mix(in srgb, var(--c, #ffb547) 30%, var(--surface)); color: color-mix(in srgb, var(--c, #ffb547) 70%, var(--ink)); }
+.rm-sheet__grid { display: flex; flex-direction: column; gap: 8px; margin: 16px -20px 0; padding: 0 20px 4px; overflow: hidden; min-height: 0; overscroll-behavior: contain; }
+.rm-sheet__grid > div { flex: none; min-width: 0; height: 120px; border-radius: var(--radius-tile); }
+.rm-sheet__grid calm-home-card { touch-action: none; }

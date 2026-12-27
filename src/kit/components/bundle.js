@@ -610,13 +610,17 @@
     el.addEventListener('pointerdown', function (e) {
       var p = e.target.closest && e.target.closest('.lx-sheet__p');
       if (!p || e.button > 0 || !el.classList.contains('open') || e.target.closest('[data-ruler], input, textarea, [data-noswipe]')) return;
-      g = { p: p, id: e.pointerId, y: e.clientY, x: e.clientX, dy: 0, on: false, h: p.offsetHeight || 400, ts: [[e.timeStamp, e.clientY]] };
+      var sc = e.target.closest('[data-scroll]'); if (sc && sc.scrollHeight <= sc.clientHeight + 1) sc = null;
+      if (sc && sc._fling) { cancelAnimationFrame(sc._fling); sc._fling = 0; }
+      g = { p: p, id: e.pointerId, y: e.clientY, x: e.clientX, dy: 0, on: false, h: p.offsetHeight || 400, ts: [[e.timeStamp, e.clientY]], sc: sc, st0: sc ? sc.scrollTop : 0 };
     });
     el.addEventListener('pointermove', function (e) {
       if (!g || e.pointerId !== g.id) return;
       var dy = e.clientY - g.y, dx = e.clientX - g.x;
-      if (!g.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { g = null; return; } if (dy < 8) return; g.on = true; g.y = e.clientY; dy = 0; try { el.setPointerCapture(e.pointerId); } catch (x) { } g.p.style.transition = 'none'; el.style.transition = 'none'; }
-      g.dy = dy > 0 ? dy : dy / (1 - dy / 40) / 3;
+      if (!g.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { g = null; return; } if (g.sc ? Math.abs(dy) < 8 : dy < 8) return; g.on = true; g.y = e.clientY; dy = 0; try { el.setPointerCapture(e.pointerId); } catch (x) { } g.p.style.transition = 'none'; el.style.transition = 'none'; }
+      /* a list that can scroll scrolls first; once it is at the top, pulling further down moves the sheet */
+      if (g.sc) { var want = g.st0 - dy; g.sc.scrollTop = Math.max(0, want); g.dy = Math.max(0, -want); }
+      else g.dy = dy > 0 ? dy : dy / (1 - dy / 40) / 3;
       g.p.style.transform = 'translate3d(0,' + g.dy.toFixed(1) + 'px,0)';
       el.style.background = 'rgb(0 0 0 / ' + (.35 * (1 - Math.max(0, g.dy) / g.h)).toFixed(3) + ')';
       g.ts.push([e.timeStamp, e.clientY]); if (g.ts.length > 6) g.ts.shift();
@@ -626,6 +630,8 @@
       if (!g || e.pointerId !== g.id) return; var d = g; g = null; if (!d.on) return;
       eat = true; setTimeout(function () { eat = false; }, 50);
       var a = d.ts[0], b = d.ts[d.ts.length - 1], v = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0, p = d.p;
+      if (d.sc && d.dy <= 0) { el.style.transition = ''; el.style.background = ''; p.style.transition = ''; p.style.transform = ''; var sc = d.sc, sv = -v * 16;   /* let the list glide on */
+        (function fl() { if (Math.abs(sv) < .4) { sc._fling = 0; return; } sc.scrollTop += sv; sv *= .95; sc._fling = requestAnimationFrame(fl); })(); return; }
       var shut = e.type !== 'pointercancel' && (d.dy > d.h / 3 || (v > .5 && d.dy > 20));
       p.style.transition = shut ? 'transform ' + Math.round(Math.max(160, Math.min(320, (d.h - d.dy) / Math.max(v, .9)))) + 'ms cubic-bezier(.3,.7,.4,1)' : 'transform 380ms cubic-bezier(.2,.9,.25,1.15)';
       el.style.transition = ''; el.style.background = '';
@@ -705,6 +711,32 @@
       if (b.dataset.sfm) return api.pick({ skip: +b.dataset.sfm });
     });
     return fsheet = api;
+  }
+  /* Room sheet: hold a room card to see every light in it as a row, each a full light card. The cards themselves are filled in by whoever opens it (api.fill). */
+  var rmsheet = null;
+  function roomSheet() {
+    if (rmsheet) return rmsheet;
+    var el = document.createElement('div'); el.className = 'lx-sheet rs rm-sheet';
+    el.innerHTML = '<div class="lx-sheet__p" role="dialog" aria-label="Room"><div class="lx-sheet__grab"></div>' +
+      '<div class="lx-sheet__h"><span class="lx__bulb">' + icon('room') + '</span><div><b data-sn>Room</b><span data-s></span></div><button class="rs__pw" data-spw aria-label="All on or off">' + PWR + '</button></div>' +
+      '<div class="rm-sheet__grid" data-rgrid data-scroll></div></div>';
+    document.body.appendChild(el);
+    var api = { el: el, tile: null, get: null, pick: null, fill: null };
+    api.sync = function () { };
+    api.draw = function () {
+      var m = api.get(); if (!m) return; var n = m.ids.filter(function (id) { return m.Ls[id].on; }).length;
+      el.classList.toggle('is-on', n > 0); if (n) el.style.setProperty('--c', colourOf(m.Ls[m.ids.filter(function (id) { return m.Ls[id].on; })[0]].col)[2]);
+      el.querySelector('[data-sn]').textContent = m.name;
+      el.querySelector('[data-s]').textContent = n ? n + ' of ' + m.ids.length + ' on' : 'All off';
+      if (api.fill) api.fill(el.querySelector('[data-rgrid]'));
+    };
+    el.querySelector('[data-scroll]').addEventListener('wheel', function (e) { this.scrollTop += e.deltaY; e.preventDefault(); }, { passive: false });
+    api.open = rsOpen(api, el); rsBase(el, api);
+    el.addEventListener('click', function (e) {
+      if (e.target === el) return api.close();
+      var b = e.target.closest && e.target.closest('[data-spw]'); if (b) return api.pick({ power: true });
+    });
+    return rmsheet = api;
   }
   /* TV sheet: power, volume on the ruler (0–40) with the rolling number, play/pause and mute, then the apps. */
   var tsheet = null;
@@ -1432,7 +1464,7 @@
   /* Internals for calm-home.js (the Home Assistant cards). Objects are live: the cards set them before drawing. */
   window.CalmHome._ = { drawLight: drawLight, lightSheet: lightSheet, nextOn: nextOn, MOODS: MOODS, TONES: TONES, COLOURS: COLOURS, ALLCAPS: ALLCAPS, LIGHTS: LIGHTS, ROOM: ROOM, drawRoom: drawRoom,
     drawAc: drawAc, acSheet: acSheet, ACMODES: ACMODES, drawHum: drawHum, humSheet: humSheet, HMODES: HMODES, drawVac: drawVac, vacSheet: vacSheet, VROOMS: VROOMS, VQUICK: VQUICK, VPOWER: VPOWER,
-    drawLock: drawLock, lockKind: lockKind, drawFeed: drawFeed, feedSheet: feedSheet, feedPour: feedPour, drawPres: drawPres, presSheet: presSheet, drawTv: drawTv, tvSheet: tvSheet, TVAPPS: TVAPPS,
+    drawLock: drawLock, lockKind: lockKind, drawFeed: drawFeed, feedSheet: feedSheet, feedPour: feedPour, drawPres: drawPres, presSheet: presSheet, drawTv: drawTv, tvSheet: tvSheet, roomSheet: roomSheet, TVAPPS: TVAPPS,
     setState: setState, lightNumber: lightNumber, tiers: tiers, dur: dur, short: short, fm: fm, water: water, tiles: tiles, setNight: function (v) { NIGHT = !!v; } };
   if (document.readyState !== 'loading') mount(); else document.addEventListener('DOMContentLoaded', function () { mount(); });
 })();
