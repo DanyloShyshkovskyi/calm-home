@@ -314,6 +314,17 @@
     var seen = {}; list = list.filter(function (x) { var t = typeof x === 'string' ? x : x.time; if (seen[t]) return false; seen[t] = 1; return true; });
     return list.length ? list : null;
   }
+  /* Food in the tank, only as far as the feeder really says: a percentage, a level ("Normal", "Low", "Empty"), a low-food binary sensor, or nothing (then the line is hidden). Never a made-up number. */
+  function foodOf(s, id) {
+    if (!s || s.state === 'unavailable' || s.state === 'unknown') return { food: 100, pct: false, label: null };
+    if (domainOf(id) === 'binary_sensor') return s.state === 'on' ? { food: 10, pct: false, label: 'Food is running low' } : { food: 100, pct: false, label: 'Enough food' };
+    var n = parseFloat(s.state); if (!isNaN(n) && /^\s*-?[\d.]+\s*%?\s*$/.test(s.state)) return { food: clamp(n, 0, 100), pct: true, label: null };
+    var t = String(s.state).toLowerCase().replace(/[\s-]+/g, '_');
+    if (/^(empty|out|none|no_food|lack|exhausted|out_of_food)$/.test(t)) return { food: 0, pct: false, label: 'Out of food' };
+    if (/low|insufficient|little|short/.test(t)) return { food: 10, pct: false, label: 'Food is running low' };
+    if (/^(normal|ok|full|sufficient|enough|high|good|adequate)$/.test(t)) return { food: 100, pct: false, label: 'Enough food' };
+    return { food: 100, pct: false, label: 'Food: ' + s.state };
+  }
   KINDS.feeder = {
     domains: ['button', 'script', 'input_button'], grid: { columns: 6, rows: 3 }, kit: 'feed', noWait: true,
     model: function (card) {
@@ -324,8 +335,8 @@
       var nextI = -1; meals.forEach(function (x, i) { x.done = x.t <= now; if (!x.done && nextI < 0) nextI = i; });
       if (skip && nextI >= 0) meals[nextI].skip = true;
       if (lastT == null) { var done = meals.filter(function (x) { return x.done; }); lastT = done.length ? done[done.length - 1].t : meals[meals.length - 1].t; }
-      var food = cfg.food_entity && hs[cfg.food_entity] ? (domainOf(cfg.food_entity) === 'binary_sensor' ? (hs[cfg.food_entity].state === 'on' ? 10 : 68) : num(hs[cfg.food_entity], 68)) : 68;
-      return { name: cfg.name || nameOf(feedE, 'Pet feeder'), now: now, food: food, meals: meals, lastT: lastT, lastP: 1, by: 'schedule', ago: 0, portion: card._mem.portion || cfg.portions || 1, canSkip: !!cfg.skip_entity };
+      var fl = foodOf(cfg.food_entity && hs[cfg.food_entity], cfg.food_entity), food = fl.food;
+      return { name: cfg.name || nameOf(feedE, 'Pet feeder'), now: now, food: food, foodPct: fl.pct, foodLabel: fl.label, meals: meals, lastT: lastT, lastP: 1, by: 'schedule', ago: 0, portion: card._mem.portion || cfg.portions || 1, canSkip: !!cfg.skip_entity };
     },
     sig: function (m) { return m.meals.length + ''; },
     tile: function (card, w, h, m) { return K.tiles.feed(w, h, m); },

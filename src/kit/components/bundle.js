@@ -700,7 +700,9 @@
       el.querySelector('[data-wtxt]').textContent = 'Empty'; el.querySelector('[data-wheel]').classList.toggle('txt', m.food <= 0);
       el.querySelector('[data-rsub]').textContent = m.food <= 0 ? 'Refill the tank to feed' : 'Slide to choose';
       var go = el.querySelector('[data-sfgo]'); go.textContent = m.food <= 0 ? 'Out of food' : 'Feed ' + api.n + (api.n === 1 ? ' portion' : ' portions') + ' now'; go.disabled = m.food <= 0;
-      el.querySelector('[data-sfood]').textContent = 'Food in the tank ' + Math.round(m.food) + '%';
+      var fr = el.querySelector('.fd-sheet__food'), pct = m.foodPct !== false;   /* the kit's own model is always a percentage */
+      fr.hidden = !pct && !m.foodLabel; fr.classList.toggle('is-text', !pct);
+      el.querySelector('[data-sfood]').textContent = pct ? 'Food in the tank ' + Math.round(m.food) + '%' : (m.foodLabel || '');
       el.querySelector('[data-smeals]').innerHTML = m.meals.map(function (x, i) { var past = x.done || x.t <= m.now; return '<button class="rs__tile fd-sheet__meal' + (x.done ? ' is-done' : '') + (x.skip && !x.done ? ' is-skip' : '') + '" data-sfm="' + i + '"' + (past ? ' disabled' : '') + ' aria-pressed="' + (n.today && n.i === i) + '" style="--mc:#e8964a"><b>' + fm(x.t) + '</b><small>' + (x.done ? 'Eaten' : x.skip ? 'Skipped' : x.p + (x.p === 1 ? ' portion' : ' portions')) + '</small></button>'; }).join('');
       if (!tp.busy && !tp.active) tp.to(api.n);
     };

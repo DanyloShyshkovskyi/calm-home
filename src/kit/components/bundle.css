@@ -933,6 +933,8 @@ body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: v
 .fd-sheet__go { width: 100%; margin-top: 16px; }
 .fd-sheet__go:disabled { opacity: .45; cursor: default; }
 .fd-sheet__food { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+.fd-sheet__food[hidden] { display: none; }
+.fd-sheet__food.is-text i { display: none; }   /* a level like "Normal" isn't an amount, so no bar */
 .fd-sheet__food i { flex: 1; height: 6px; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--c) calc(var(--food) * 100%), var(--surface-sunk) 0); }
 .fd-sheet__meals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .fd-sheet__meal { justify-items: start; text-align: left; padding: 12px; gap: 2px; }
