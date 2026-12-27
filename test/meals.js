@@ -1,0 +1,11 @@
+const { chromium } = require(process.env.PW);
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 760, height: 2400 } }); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + __dirname + '/mock.html?big'); await p.waitForTimeout(1000);
+  const meals = () => p.evaluate(() => { const c = window.__cards[6]; return [...c.shadowRoot.querySelectorAll('[data-fmeal], .ch-tm__presets button')].map(x => x.textContent.trim()).join(' '); });
+  console.log('static', await meals());
+  await p.evaluate(() => { const c = window.__cards[6]; window.__set('input_text.feeder_meal_times', '{"08:30":"2026-12-27","13:15":"2026-12-26","19:45":"2026-12-27"}'); c.setConfig(Object.assign({}, c._config, { meals_entity: 'input_text.feeder_meal_times' })); window.__push(); });
+  await p.waitForTimeout(500); console.log('json', await meals());
+  await p.evaluate(() => window.__set('input_text.feeder_meal_times', '{"07:10":"2026-12-27","18:00":"2026-12-27"}')); await p.waitForTimeout(500); console.log('changed', await meals());
+  await p.evaluate(() => window.__set('input_text.feeder_meal_times', '06:00, 12:00, 20:00')); await p.waitForTimeout(500); console.log('text', await meals());
+  await p.evaluate(() => window.__set('input_text.feeder_meal_times', 'unknown')); await p.waitForTimeout(500); console.log('fallback', await meals());
+  console.log('ERR', errs); await b.close(); })();
