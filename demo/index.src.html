@@ -91,7 +91,8 @@
   .hello.off { opacity: 0; }
 
   /* the + button and its picker */
-  .fab { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: 62px; height: 62px; border-radius: 999px; border: 0; background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); cursor: pointer; z-index: 60; display: grid; place-items: center; transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), background .5s, color .5s; }
+  .fab { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); width: 62px; height: 62px; border-radius: 999px; border: 0; background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); cursor: pointer; z-index: 60; display: grid; place-items: center; transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), background .5s, color .5s, opacity .25s; }
+  body:has(.lx-sheet.open) .fab { opacity: 0; transform: scale(.6); pointer-events: none; }   /* stays out of the way of an open card sheet */
   .fab svg { width: 26px; height: 26px; stroke-width: 2.4; transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); }
   .fab:hover { transform: scale(1.06); }
   .fab:active { transform: scale(.94); }
