@@ -173,11 +173,14 @@ entity: humidifier.bedroom
   kind: media_player
   entity: media_player.tv
   remote_entity: remote.tv                        # optional, powers the d-pad
-  apps:                                           # optional, up to 3
-    - YouTube
-    - Netflix
-    - name: Megogo
-      package: com.megogo.application             # Android TV app to open
+  apps:                                           # optional, in this order; the card shows them as a swipeable row of icons
+    - youtube                                     # known: youtube, netflix, spotify, appletv, disney, hbomax,
+    - netflix                                     #        sweettv, plex, kodi, twitch, prime
+    - hbomax
+    - name: Megogo                                # any other app
+      link: https://megogo.net                    # opened with play_media (type url)
+      package: com.megogo.application             # used to show which app is open
+      icon_url: /local/megogo.png                 # optional picture
 
 # Timer: run a device for a while
 - type: custom:calm-home-card
@@ -254,3 +257,5 @@ Inspired by the great work in [Mushroom][mushroom], [Bubble Card][bubble-card], 
 [bubble-card]: https://github.com/Clooos/Bubble-Card
 [kiosk-mode]: https://github.com/NemesisRE/kiosk-mode
 [minimalist]: https://github.com/UI-Lovelace-Minimalist/UI
+
+App icons come from [Simple Icons](https://simpleicons.org) (CC0); the Disney+ icon is from [Arcticons](https://github.com/Arcticons-Team/Arcticons) (CC BY-SA 4.0). Brand names and logos belong to their owners.
