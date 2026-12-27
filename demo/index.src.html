@@ -207,7 +207,7 @@
     ['timer', 'Timer', 'blue', 6, 3, { entity: 'timer.humidifier_run', device: 'humidifier.office', name: 'Desk fan', minutes: 60 }],
     ['media_player', 'TV', 'red', 6, 3, { entity: 'media_player.tv', remote_entity: 'remote.tv' }],
     ['vacuum', 'Vacuum', 'green', 6, 3, { entity: 'vacuum.robot', rooms: [{ name: 'Kitchen', area: 12, action: 'vacuum.send_command', data: { command: 'app_segment_clean', params: [16] } }, { name: 'Hall', area: 8, action: 'vacuum.send_command', data: { command: 'app_segment_clean', params: [17] } }, { name: 'Living room', short: 'Living', area: 16 }] }],
-    ['room', 'Room', 'violet', 6, 3, { name: 'Living room', entities: ['light.strip', 'light.lamp', 'light.globe'] }]
+    ['room', 'Room', 'violet', 6, 3, { name: 'Living room', entities: ['light.strip', 'light.lamp', 'light.globe', 'light.garland', 'light.sconce'] }]
   ];
   var BY = {}; CARDS.forEach(function (c) { BY[c[0]] = c; });
   /* the first view: every device busy, big pieces on top, nothing empty. A phone gets the same pieces in reading order. */

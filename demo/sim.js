@@ -6,6 +6,8 @@ window.SIM = (function () {
   var states = {
     'light.strip': S('on', { friendly_name: 'Light strip', brightness: 153, color_mode: 'color_temp', color_temp_kelvin: 2700, supported_color_modes: ['color_temp', 'hs'] }),
     'light.lamp': S('off', { friendly_name: 'Desk lamp', supported_color_modes: ['onoff'] }),
+    'light.garland': S('off', { friendly_name: 'Garland by the window', supported_color_modes: ['onoff'] }),
+    'light.sconce': S('unavailable', { friendly_name: 'Wall lamp' }),
     'light.globe': S('on', { friendly_name: 'Globe bulb', brightness: 200, color_mode: 'hs', hs_color: [270, 70], supported_color_modes: ['hs', 'color_temp'] }),
     'climate.office': S('cool', { friendly_name: 'Office AC', temperature: 22, current_temperature: 25.5, hvac_modes: ['off', 'cool', 'heat', 'dry', 'fan_only'], fan_modes: ['auto', 'low', 'high'], swing_modes: ['off', 'vertical'], target_temp_step: 0.5, min_temp: 16, max_temp: 30 }),
     'humidifier.bedroom': S('on', { friendly_name: 'Humidifier', humidity: 50, current_humidity: 41, mode: 'auto', available_modes: ['auto', 'sleep', 'boost'], min_humidity: 30, max_humidity: 80 }),
