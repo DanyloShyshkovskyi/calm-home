@@ -1,0 +1,23 @@
+/* Hold a room card: a sheet shows each of its lights as a small light card that works on its own. */
+const { chromium } = require(process.env.PW);
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2 }); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+  await p.goto('file://' + __dirname + '/mock.html'); await p.waitForTimeout(1200);
+  await p.evaluate(() => window.__cards[9].scrollIntoView({ block: 'center' })); await p.waitForTimeout(300);
+  const r = await p.evaluateHandle(() => window.__cards[9].shadowRoot.querySelector('.wrap > *')).then(h => h.asElement().boundingBox());
+  await p.mouse.move(r.x + 30, r.y + 30); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up(); await p.waitForTimeout(800);
+  const info = () => p.evaluate(() => { const s = document.querySelector('.rm-sheet.open'); if (!s) return 'closed'; return { head: s.querySelector('.lx-sheet__h').innerText.replace(/\s+/g, ' '), cards: [...s.querySelectorAll('calm-home-card')].map(c => c.shadowRoot.querySelector('.wrap > *').innerText.replace(/\s+/g, ' ').slice(0, 40)) }; });
+  console.log('open', JSON.stringify(await info()));
+  await p.screenshot({ path: '/tmp/roomsheet.png' });
+  await p.evaluate(() => window.__calls.length = 0);
+  const c0 = await p.evaluateHandle(() => document.querySelector('.rm-sheet.open calm-home-card').shadowRoot.querySelector('.wrap > *')).then(h => h.asElement().boundingBox());
+  await p.mouse.click(c0.x + c0.width / 2, c0.y + c0.height / 2); await p.waitForTimeout(800);
+  console.log('tap first light', await p.evaluate(() => window.__calls.slice()), JSON.stringify(await info()));
+  await p.evaluate(() => window.__calls.length = 0);
+  await p.mouse.move(c0.x + 10, c0.y + c0.height / 2); await p.mouse.down(); for (let k = 1; k <= 8; k++) { await p.mouse.move(c0.x + 10 + k * 10, c0.y + c0.height / 2); await p.waitForTimeout(25); } await p.mouse.up(); await p.waitForTimeout(800);
+  console.log('drag to dim', await p.evaluate(() => window.__calls.slice()));
+  await p.evaluate(() => window.__calls.length = 0); await p.click('.rm-sheet.open [data-spw]'); await p.waitForTimeout(800);
+  console.log('all button', await p.evaluate(() => window.__calls.slice()), JSON.stringify(await info()));
+  await p.mouse.move(c0.x + 30, c0.y + 30); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up(); await p.waitForTimeout(800);
+  console.log('hold a light → room sheet', JSON.stringify(await info()) === '"closed"' ? 'closed' : 'open', '| light sheet open', await p.evaluate(() => !!document.querySelector('.lx-sheet.open:not(.rm-sheet)')));
+  await p.screenshot({ path: '/tmp/roomsheet2.png' });
+  console.log('ERR', errs); await b.close(); })();
