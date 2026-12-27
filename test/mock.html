@@ -61,6 +61,7 @@
     'media_player.volume_up': function (d) { set(d.entity_id, null, { volume_level: Math.min(1, states[d.entity_id].attributes.volume_level + .01) }); },
     'media_player.volume_down': function (d) { set(d.entity_id, null, { volume_level: Math.max(0, states[d.entity_id].attributes.volume_level - .01) }); },
     'media_player.volume_mute': function (d) { set(d.entity_id, null, { is_volume_muted: d.is_volume_muted }); },
+    'media_player.play_media': function (d) { set(d.entity_id, null, { app_id: d.media_content_id, app_name: d.media_content_id }); },
     'media_player.media_play_pause': function (d) { set(d.entity_id, states[d.entity_id].state === 'playing' ? 'paused' : 'playing'); },
     'remote.send_command': function () { },
     'timer.start': function (d) { var p = d.duration.split(':').map(Number), m = p[0] * 60 + p[1]; set(d.entity_id, 'active', { duration: d.duration, finishes_at: new Date(Date.now() + m * 60000).toISOString() }); },

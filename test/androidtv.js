@@ -1,0 +1,23 @@
+/* The TV card on an Android TV (androidtv_remote): state is only "on", apps are package ids, no source list, volume only steps. */
+const { chromium } = require(process.env.PW);
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 760, height: 2400 } }); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + __dirname + '/mock.html?big'); await p.waitForTimeout(1000);
+  const tv = 'window.__cards[8]';
+  await p.evaluate(() => { const s = window.__states['media_player.tv']; s.attributes = { friendly_name: 'TV', volume_level: 0.2, is_volume_muted: false, app_id: 'com.google.android.youtube.tv', app_name: 'com.google.android.youtube.tv', supported_features: 153529 }; window.__set('media_player.tv', 'on'); });
+  await p.waitForTimeout(600);
+  const text = () => p.evaluate(t => eval(t).shadowRoot.textContent.replace(/\s+/g, ' ').trim(), tv);
+  const t1 = await text(); console.log('card:', t1.slice(0, 160)); console.log('says Paused:', /Paused/.test(t1), '| raw package shown:', /com\.google/.test(t1));
+  await p.evaluate(() => window.__set('media_player.tv', null, { app_id: 'com.some.unknown.app', app_name: 'com.some.unknown.app' })); await p.waitForTimeout(400);
+  console.log('unknown app raw shown:', /com\.some/.test(await text()));
+  const calls = () => p.evaluate(() => window.__calls.filter(c => c.startsWith('media_player')).slice());
+  await p.evaluate(() => window.__calls.length = 0);
+  await p.evaluate(t => { const c = eval(t); c.shadowRoot.querySelector('[data-tvapp="a1"]').click(); }, tv); await p.waitForTimeout(400);
+  console.log('open Netflix:', await calls());
+  await p.evaluate(() => window.__calls.length = 0);
+  await p.evaluate(t => { const c = eval(t); window.KV = c; c._K.vol(c, c.model(), 25); }, tv); await p.waitForTimeout(3500);
+  const cs = await calls(); console.log('volume 20→25:', cs.length, 'calls,', cs[0], '| now', await p.evaluate(() => window.__states['media_player.tv'].attributes.volume_level));
+  await p.evaluate(() => window.__calls.length = 0);
+  await p.evaluate(() => { const s = window.__states['media_player.tv']; s.attributes.supported_features = 4 | 8 | 512 | 2048 | 16384; s.attributes.source_list = ['YouTube', 'Netflix']; window.__set('media_player.tv', 'playing'); });
+  await p.evaluate(t => { const c = eval(t); c._K.vol(c, c.model(), 40); c.shadowRoot.querySelector('[data-tvapp="a1"]').click(); }, tv); await p.waitForTimeout(400);
+  console.log('classic TV:', await calls());
+  console.log('ERR', errs); await b.close(); })();
