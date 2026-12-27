@@ -299,8 +299,9 @@
   function tvApp(k) { for (var i = 0; i < TVAPPS.length; i++) if (TVAPPS[i][0] === k) return TVAPPS[i]; return TVAPPS[0]; }
   function tvLine(m) {
     if (!m.on) return ['Last on ' + tvApp(m.app)[1] + ' · tap to turn on', 'Tap to turn on', 'Tap for on'];
-    var a = tvApp(m.app)[1], st = m.playing ? '' : 'Paused · ';
-    return [st + m.title + ' · ' + a, st + m.title, m.playing ? a : 'Paused'];
+    var a = m.appName != null ? m.appName : tvApp(m.app)[1], st = m.playing ? '' : 'Paused · ', t = m.title && m.title !== a ? m.title : '';
+    if (!t) return [st + (a || 'On'), st + (a || 'On'), m.playing ? (a || 'On') : 'Paused'];
+    return [st + t + (a ? ' · ' + a : ''), st + t, m.playing ? (a || t) : 'Paused'];
   }
   function drawTv(t, m) {
     if (!t) return;
