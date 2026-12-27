@@ -361,31 +361,61 @@
   };
 
   var APPS = { youtube: ['YouTube', '#ff4b4b', '#ff9d5c'], netflix: ['Netflix', '#e50914', '#7a1238'], spotify: ['Spotify', '#1ed760', '#178f86'], plex: ['Plex', '#e5a00d', '#8a5a00'], kodi: ['Kodi', '#17b2e7', '#0d5f7a'], 'prime video': ['Prime Video', '#1fa1e0', '#0f4c75'], 'disney+': ['Disney+', '#3d5bd9', '#132a7a'] };
+  /* Android TV reports the app as a package id: name the common ones, and never show a raw package. */
+  var PKG = { 'com.google.android.youtube.tv': 'YouTube', 'com.google.android.youtube.tvkids': 'YouTube Kids', 'com.google.android.youtube.tvmusic': 'YouTube Music', 'com.netflix.ninja': 'Netflix', 'com.spotify.tv.android': 'Spotify',
+    'com.plexapp.android': 'Plex', 'org.xbmc.kodi': 'Kodi', 'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.disney.disneyplus': 'Disney+', 'com.hbo.hbonow': 'Max', 'com.wbd.stream': 'Max', 'tv.twitch.android.app': 'Twitch',
+    'com.apple.atve.androidtv.appletv': 'Apple TV', 'com.google.android.tvlauncher': 'Home', 'com.google.android.apps.tv.launcherx': 'Home', 'com.mitv.tvhome.atv': 'Home', 'com.android.tv.settings': 'Settings', 'com.google.android.videos': 'Google TV',
+    'org.videolan.vlc': 'VLC', 'com.google.android.apps.youtube.music': 'YouTube Music', 'ru.kinopoisk.tv': 'Kinopoisk', 'com.megogo.application': 'Megogo' };
+  var NAME2PKG = { youtube: 'com.google.android.youtube.tv', netflix: 'com.netflix.ninja', spotify: 'com.spotify.tv.android', plex: 'com.plexapp.android', kodi: 'org.xbmc.kodi', 'prime video': 'com.amazon.amazonvideo.livingroom', 'disney+': 'com.disney.disneyplus' };
+  function isPkg(x) { return /^[a-z][\w]*(\.[\w]+){2,}$/i.test(String(x || '')); }
+  function appLabel(x) { if (!x) return ''; if (PKG[x]) return PKG[x]; return isPkg(x) ? '' : x; }
+  var F = { PAUSE: 1, VOLUME_SET: 4, VOLUME_MUTE: 8, PLAY_MEDIA: 512, VOLUME_STEP: 1024, SELECT_SOURCE: 2048, PLAY: 16384 };
   var KEYS = { up: 'DPAD_UP', down: 'DPAD_DOWN', left: 'DPAD_LEFT', right: 'DPAD_RIGHT', ok: 'DPAD_CENTER', back: 'BACK', home: 'HOME' };
   KINDS.media_player = {
     domains: ['media_player'], grid: { columns: 6, rows: 3 }, kit: 'tv',
     apps: function (card, s) {
       var list = card._config.apps; if (!list) { var src = (s && s.attributes.source_list) || []; list = ['YouTube', 'Netflix', 'Spotify'].filter(function (n) { return src.some(function (x) { return x.toLowerCase() === n.toLowerCase(); }); }); if (list.length < 3) src.forEach(function (x) { if (list.length < 3 && list.indexOf(x) < 0) list.push(x); }); if (!list.length) list = ['YouTube', 'Netflix', 'Spotify']; }
       return list.slice(0, 3).map(function (a, i) { var o = typeof a === 'string' ? { name: a } : a, k = (o.name || '').toLowerCase(), d = APPS[k] || [o.name, PALETTE[i], PALETTE[(i + 2) % 6]];
-        return { key: 'a' + i, name: o.name, source: o.source || o.name, color: o.color || d[1], color2: d[2], action: o.action, data: o.data }; });
+        return { key: 'a' + i, name: o.name, source: o.source || o.name, pkg: o.package || o.app_id || NAME2PKG[k] || (isPkg(o.source) ? o.source : null), color: o.color || d[1], color2: d[2], action: o.action, data: o.data }; });
     },
     model: function (card) {
       var s = card.st(); if (!s) return null; var a = s.attributes, apps = KINDS.media_player.apps(card, s), on = ['off', 'standby', 'unavailable', 'unknown'].indexOf(s.state) < 0;
-      var cur = (a.app_name || a.source || '').toLowerCase(), hit = apps.filter(function (x) { return x.name.toLowerCase() === cur || String(x.source).toLowerCase() === cur; })[0];
+      var rawApp = a.app_id || a.app_name || a.source || '', label = appLabel(a.app_name) || appLabel(a.source) || appLabel(a.app_id), cur = String(rawApp).toLowerCase(), lab = label.toLowerCase();
+      var hit = apps.filter(function (x) { return x.name.toLowerCase() === lab || String(x.source).toLowerCase() === cur || (x.pkg && x.pkg.toLowerCase() === cur); })[0];
       if (hit) card._mem.app = hit.key;
-      return { name: card._config.name || nameOf(s), on: on, app: card._mem.app || apps[0].key, title: a.media_title || a.app_name || a.source || (on ? 'On' : ''), playing: s.state === 'playing', vol: a.volume_level != null ? Math.round(a.volume_level * 100) : (card._mem.vol || 20), muted: !!a.is_volume_muted, by: byOf(card._hass, s), ago: agoMin(s), apps: apps, feat: a.supported_features || 0 };
+      var title = appLabel(a.media_title) || label; if (title === 'Home') title = 'Home screen';
+      /* Android TV only says "on": treat it as playing unless it says paused, so the card doesn't sit on "Paused" */
+      var playing = on && s.state !== 'paused' && s.state !== 'idle' ? true : s.state === 'playing';
+      return { name: card._config.name || nameOf(s), on: on, app: card._mem.app || apps[0].key, title: title || (on ? 'On' : ''), playing: playing, vol: a.volume_level != null ? Math.round(a.volume_level * 100) : (card._mem.vol || 20), muted: !!a.is_volume_muted, by: byOf(card._hass, s), ago: agoMin(s), apps: apps, appName: hit ? hit.name : label === 'Home' ? '' : label, feat: a.supported_features || 0, st: s.state };
     },
     ctx: function (m) { K.TVAPPS.length = 0; m.apps.forEach(function (x) { K.TVAPPS.push([x.key, x.name, x.color, x.color2]); }); },
     sig: function (m) { return m.apps.map(function (x) { return x.name; }).join(','); },
     tile: function (card, w, h, m) { return K.tiles.tv(w, h, m); },
     draw: function (card, t, m) { K.drawTv(t, m); },
     tap: function (card, m) { card.act(copy(m, { on: !m.on, playing: !m.on }), m.on ? 'Turning off…' : 'Turning on…', [['media_player', m.on ? 'turn_off' : 'turn_on', { entity_id: card._config.entity }]]); },
-    app: function (card, m, key) { var a = m.apps.filter(function (x) { return x.key === key; })[0]; if (!a) return; var c = a.action ? a.action.split('.') : null;
-      card._mem.app = key; card.act(copy(m, { on: true, app: key, playing: true, title: a.name }), 'Opening ' + a.name + '…', [c ? [c[0], c[1], copy({ entity_id: card._config.entity }, a.data || {})] : ['media_player', 'select_source', { entity_id: card._config.entity, source: a.source }]]); },
-    vol: function (card, m, v) { var id = card._config.entity, calls = [];
-      if (m.feat & 4) calls.push(['media_player', 'volume_set', { entity_id: id, volume_level: clamp(v, 0, 100) / 100 }]);
-      else { var d = v - m.vol, n = Math.min(20, Math.abs(d)); for (var i = 0; i < n; i++) calls.push(['media_player', d > 0 ? 'volume_up' : 'volume_down', { entity_id: id }]); }
-      card._mem.vol = v; card.act(copy(m, { vol: v, muted: false }), 'Volume ' + v + '…', calls); },
+    /* how to open an app: your own action, then select_source if the TV has it, then play_media with the app's package (Android TV) */
+    openCall: function (card, m, a) {
+      var id = card._config.entity;
+      if (a.action) { var c = a.action.split('.'); return [c[0], c[1], copy({ entity_id: id }, a.data || {})]; }
+      if ((m.feat & F.SELECT_SOURCE) || !(m.feat & F.PLAY_MEDIA) || !a.pkg) return ['media_player', 'select_source', { entity_id: id, source: a.source }];
+      return ['media_player', 'play_media', { entity_id: id, media_content_type: 'app', media_content_id: a.pkg }];
+    },
+    app: function (card, m, key) { var a = m.apps.filter(function (x) { return x.key === key; })[0]; if (!a) return;
+      card._mem.app = key; card.act(copy(m, { on: true, app: key, playing: true, title: a.name }), 'Opening ' + a.name + '…', [KINDS.media_player.openCall(card, m, a)]); },
+    /* volume: one volume_set when the TV has it; otherwise step towards the target and stop once the TV reports it, at most 15 steps */
+    vol: function (card, m, v) {
+      var id = card._config.entity; v = clamp(v, 0, 100); card._mem.vol = v;
+      if (m.feat & F.VOLUME_SET || !(m.feat & F.VOLUME_STEP)) return card.act(copy(m, { vol: v, muted: false }), 'Volume ' + v + '…', [['media_player', 'volume_set', { entity_id: id, volume_level: v / 100 }]]);
+      if (v === m.vol) return;
+      var up = v > m.vol, run = (card._volRun = (card._volRun || 0) + 1), n = 0;
+      card.act(copy(m, { vol: v, muted: false }), 'Volume ' + v + '…', []);
+      (function step() {
+        if (run !== card._volRun || !card._hass) return;
+        var s = card._hass.states[id], now = s && s.attributes.volume_level != null ? Math.round(s.attributes.volume_level * 100) : null;
+        if (n >= 15 || (now != null && n > 0 && (up ? now >= v : now <= v))) return;
+        n++; card.call('media_player', up ? 'volume_up' : 'volume_down', { entity_id: id }).then(function () { setTimeout(step, 250); }, function () { card._volRun++; });
+      })();
+    },
     click: function (card, b, m) {
       if (b.dataset.tvapp) return KINDS.media_player.app(card, m, b.dataset.tvapp);
       if (b.dataset.tvv) { if (!m.on) return; var up = +b.dataset.tvv > 0; return card.act(copy(m, { vol: clamp(m.vol + (up ? 2 : -2), 0, 100), muted: false }), up ? 'Louder…' : 'Quieter…', [['media_player', up ? 'volume_up' : 'volume_down', { entity_id: card._config.entity }]]); }
@@ -397,7 +427,8 @@
         if (o.live) { card.preview(copy(m, { vol: o.vol, muted: false })); return sh.draw(); }
         if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.media_player.vol(card, m, p.vol); return sh.draw(); }
         if (o.power) KINDS.media_player.tap(card, m);
-        else if (o.play) card.act(copy(m, { playing: !m.playing }), m.playing ? 'Pausing…' : 'Playing…', [['media_player', 'media_play_pause', { entity_id: id }]]);
+        /* a TV that only says "on" never confirms play/pause, so just send it instead of waiting for an answer */
+        else if (o.play) { if (m.st === 'on') card.call('media_player', 'media_play_pause', { entity_id: id }); else card.act(copy(m, { playing: !m.playing }), m.playing ? 'Pausing…' : 'Playing…', [['media_player', 'media_play_pause', { entity_id: id }]]); }
         else if (o.mute) card.act(copy(m, { muted: !m.muted }), m.muted ? 'Unmuting…' : 'Muting…', [['media_player', 'volume_mute', { entity_id: id, is_volume_muted: !m.muted }]]);
         else if (o.app) KINDS.media_player.app(card, m, o.app);
         else if (o.key) { if (rem) card.call('remote', 'send_command', { entity_id: rem, command: KEYS[o.key] || o.key }); return; }
