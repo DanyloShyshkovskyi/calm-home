@@ -1029,3 +1029,10 @@ body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: v
 .tv-sheet .rs__tile[aria-pressed="true"] .tv-sheet__dot { background: #fff !important; }
 .tv-sheet .rs__wl span small, .tv-sheet .rs__wtxt small { font-size: .3em; vertical-align: .9em; }
 .tv-sheet .rs__wl span { font-size: 64px; }
+
+/* Room sheet: the room's lights as small cards, three to a row like on the dashboard */
+.rm-sheet .lx-sheet__p { max-height: 88vh; display: flex; flex-direction: column; background: var(--bg); }   /* page colour, so off cards stand out like on the dashboard */
+.rm-sheet.is-on .lx__bulb { background: color-mix(in srgb, var(--c, #ffb547) 30%, var(--surface)); color: color-mix(in srgb, var(--c, #ffb547) 70%, var(--ink)); }
+.rm-sheet__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 120px; gap: 8px; margin-top: 16px; overflow: auto; min-height: 0; }
+.rm-sheet__grid > div { min-width: 0; }
+.rm-sheet__grid > div.wide { grid-column: span 3; }

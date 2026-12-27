@@ -706,6 +706,31 @@
     });
     return fsheet = api;
   }
+  /* Room sheet: hold a room card to see every light in it as a small light card. The cards themselves are filled in by whoever opens it (api.fill). */
+  var rmsheet = null;
+  function roomSheet() {
+    if (rmsheet) return rmsheet;
+    var el = document.createElement('div'); el.className = 'lx-sheet rs rm-sheet';
+    el.innerHTML = '<div class="lx-sheet__p" role="dialog" aria-label="Room"><div class="lx-sheet__grab"></div>' +
+      '<div class="lx-sheet__h"><span class="lx__bulb">' + icon('room') + '</span><div><b data-sn>Room</b><span data-s></span></div><button class="rs__pw" data-spw aria-label="All on or off">' + PWR + '</button></div>' +
+      '<div class="rm-sheet__grid" data-rgrid></div></div>';
+    document.body.appendChild(el);
+    var api = { el: el, tile: null, get: null, pick: null, fill: null };
+    api.sync = function () { };
+    api.draw = function () {
+      var m = api.get(); if (!m) return; var n = m.ids.filter(function (id) { return m.Ls[id].on; }).length;
+      el.classList.toggle('is-on', n > 0); if (n) el.style.setProperty('--c', colourOf(m.Ls[m.ids.filter(function (id) { return m.Ls[id].on; })[0]].col)[2]);
+      el.querySelector('[data-sn]').textContent = m.name;
+      el.querySelector('[data-s]').textContent = n ? n + ' of ' + m.ids.length + ' on' : 'All off';
+      if (api.fill) api.fill(el.querySelector('[data-rgrid]'));
+    };
+    api.open = rsOpen(api, el); rsBase(el, api);
+    el.addEventListener('click', function (e) {
+      if (e.target === el) return api.close();
+      var b = e.target.closest && e.target.closest('[data-spw]'); if (b) return api.pick({ power: true });
+    });
+    return rmsheet = api;
+  }
   /* TV sheet: power, volume on the ruler (0–40) with the rolling number, play/pause and mute, then the apps. */
   var tsheet = null;
   var TVPLAY = '<path d="M8 5.5v13l10.5-6.5z"/>', TVPAUSE = '<path d="M8 5.5v13M16 5.5v13"/>', TVMUTE = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>', TVSND = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>';
@@ -1432,7 +1457,7 @@
   /* Internals for calm-home.js (the Home Assistant cards). Objects are live: the cards set them before drawing. */
   window.CalmHome._ = { drawLight: drawLight, lightSheet: lightSheet, nextOn: nextOn, MOODS: MOODS, TONES: TONES, COLOURS: COLOURS, ALLCAPS: ALLCAPS, LIGHTS: LIGHTS, ROOM: ROOM, drawRoom: drawRoom,
     drawAc: drawAc, acSheet: acSheet, ACMODES: ACMODES, drawHum: drawHum, humSheet: humSheet, HMODES: HMODES, drawVac: drawVac, vacSheet: vacSheet, VROOMS: VROOMS, VQUICK: VQUICK, VPOWER: VPOWER,
-    drawLock: drawLock, lockKind: lockKind, drawFeed: drawFeed, feedSheet: feedSheet, feedPour: feedPour, drawPres: drawPres, presSheet: presSheet, drawTv: drawTv, tvSheet: tvSheet, TVAPPS: TVAPPS,
+    drawLock: drawLock, lockKind: lockKind, drawFeed: drawFeed, feedSheet: feedSheet, feedPour: feedPour, drawPres: drawPres, presSheet: presSheet, drawTv: drawTv, tvSheet: tvSheet, roomSheet: roomSheet, TVAPPS: TVAPPS,
     setState: setState, lightNumber: lightNumber, tiers: tiers, dur: dur, short: short, fm: fm, water: water, tiles: tiles, setNight: function (v) { NIGHT = !!v; } };
   if (document.readyState !== 'loading') mount(); else document.addEventListener('DOMContentLoaded', function () { mount(); });
 })();
