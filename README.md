@@ -152,6 +152,7 @@ entity: humidifier.bedroom
   kind: feeder
   entity: button.feeder_feed                      # or a script / input_button
   meals: ["07:00", "11:00", "17:00"]
+  meals_entity: input_text.feeder_meal_times    # optional: follow a schedule that shifts
   food_entity: sensor.feeder_food_level           # optional
   skip_entity: input_boolean.feeder_skip_next     # optional
 
