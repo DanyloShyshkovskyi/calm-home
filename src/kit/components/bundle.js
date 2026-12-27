@@ -86,7 +86,7 @@
         '<div class="ch-tm ch-tm--ac"><span class="ch-icon ch-tm__icon" data-hue="violet">' + TVICON + '</span>' +
         '<div class="ch-tm__text"><span class="ch-tm__name">' + m.name + '</span><span class="ch-tm__line"><span class="ch-tm__norm" data-l="line"></span><span class="ch-tm__stat" data-status></span></span></div>' +
         '<div class="ch-tm__big"><span class="ch-tm__val"><b data-l="big"></b><span data-l="unit"></span></span><span class="ch-tm__alt"><b class="ch-tm__altbig"></b><span class="ch-tm__altsm" data-alt-sm></span></span></div>' +
-        '<div class="ch-tm__presets ch-presets ac__m tv__p" role="group" aria-label="Apps">' + TVAPPS.map(function (x) { return '<button data-tvapp="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="ch-tm__presets ch-presets ac__m tv__p ch-car"' + (TVAPPS.length > 3 ? ' data-many' : '') + ' role="group" aria-label="Apps">' + TVAPPS.map(function (x) { return '<button data-tvapp="' + x[0] + '" style="--ac:' + x[2] + '" aria-label="' + x[1] + '" title="' + x[1] + '">' + tvIcon(x) + '</button>'; }).join('') + '</div>' +
         '<div class="ch-tm__act ac__t"><button class="ch-btn" data-tvv="-1" aria-label="Quieter">−</button><button class="ch-btn" data-tvv="1" aria-label="Louder">+</button></div>' +
         '</div></div>';
     },
@@ -296,6 +296,10 @@
   var TVAPPS = [['youtube', 'YouTube', '#ff4b4b', '#ff9d5c'], ['netflix', 'Netflix', '#e50914', '#7a1238'], ['spotify', 'Spotify', '#1ed760', '#178f86']];
   var TVM = { name: 'TV', on: true, app: 'youtube', title: 'Lo-fi beats to relax to', playing: true, vol: 18, muted: false, by: 'remote', ago: 20 };
   var TVICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2.2"/><path d="M8.5 20.5h7"/></svg>';
+  /* an app as an icon: a Simple Icons path, or a short monogram ("D+"), else its name */
+  function tvIcon(x) { var ic = x[4];
+    if (ic && typeof ic === 'object') return ic.url ? '<img class="tv-ic tv-ic--img" src="' + ic.url + '" alt="">' : '<svg class="tv-ic tv-ic--line" viewBox="' + (ic.vb || '0 0 24 24') + '" aria-hidden="true">' + ic.body + '</svg>';
+    if (ic && ic.length > 4) return '<svg class="tv-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + ic + '"/></svg>'; if (ic) return '<b class="tv-ic tv-ic--mono" aria-hidden="true">' + ic + '</b>'; return '<span class="tv-ic--txt">' + x[1] + '</span>'; }
   function tvApp(k) { for (var i = 0; i < TVAPPS.length; i++) if (TVAPPS[i][0] === k) return TVAPPS[i]; return TVAPPS[0]; }
   function tvLine(m) {
     if (!m.on) return ['Last on ' + tvApp(m.app)[1] + ' · tap to turn on', 'Tap to turn on', 'Tap for on'];
@@ -304,6 +308,7 @@
     return [st + t + (a ? ' · ' + a : ''), st + t, m.playing ? (a || t) : 'Paused'];
   }
   function drawTv(t, m) {
+    carousel(t && t.querySelector('.tv__p'));
     if (!t) return;
     var a = tvApp(m.app), q = function (x) { return t.querySelector('[data-l="' + x + '"]'); };
     t.style.setProperty('--c', a[2]); t.style.setProperty('--c2', a[3]); t.setAttribute('data-mode', m.on ? m.app : 'off');
@@ -512,9 +517,11 @@
   }
   /* Room card: every light of the room on one card. Each light glows in its own corner, in its own colour. */
   function joinNames(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  /* a sideways-scrolling row (room lights, TV apps): fades on whichever side has more */
+  function carousel(rl) { if (!rl || rl._sc) return; rl._sc = 1; var fade = function () { rl.classList.toggle('more-l', rl.scrollLeft > 2); rl.classList.toggle('more-r', rl.scrollLeft + rl.clientWidth < rl.scrollWidth - 2); }; rl.addEventListener('scroll', fade, { passive: true }); requestAnimationFrame(fade); if (window.ResizeObserver) new ResizeObserver(fade).observe(rl); }
   function drawRoom(t, Ls) {
     if (!t) return;
-    var rl = t.querySelector('.rm__l'); if (rl && !rl._sc) { rl._sc = 1; var fade = function () { rl.classList.toggle('more-l', rl.scrollLeft > 2); rl.classList.toggle('more-r', rl.scrollLeft + rl.clientWidth < rl.scrollWidth - 2); }; rl.addEventListener('scroll', fade, { passive: true }); requestAnimationFrame(fade); }
+    carousel(t.querySelector('.rm__l'));
     var ids = ROOM.ids, on = ids.filter(function (id) { return Ls[id].on; }), n = on.length, mx = 0, gs = t.querySelectorAll('.rm__g');
     ids.forEach(function (id, i) {
       var L = Ls[id], lv = L.on ? ((L.caps || ALLCAPS).dim ? L.level / 100 : .7) : 0, c = colourOf(L.col)[2]; if (lv > mx) mx = lv;
@@ -756,7 +763,7 @@
       '<button class="tv-rm__k" data-rk="home" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 11 12 4.5l7.5 6.5v8.5h-5v-5h-5v5h-5z"/></svg><small>Home</small></button>' +
       '<button class="tv-rm__k" data-stplay><svg viewBox="0 0 24 24" aria-hidden="true"></svg><small></small></button>' +
       '<button class="tv-rm__k" data-stmute><svg viewBox="0 0 24 24" aria-hidden="true"></svg><small></small></button></div></div>' +
-      '<p class="lx-sheet__sec">Apps</p><div class="rs__tiles">' + TVAPPS.map(function (a) { return '<button class="rs__tile" data-stapp="' + a[0] + '" style="--mc:' + a[2] + '"><i class="tv-sheet__dot" style="background:' + a[2] + '"></i>' + a[1] + '</button>'; }).join('') + '</div></div>';
+      '<p class="lx-sheet__sec">Apps</p><div class="tv-sheet__apps ch-car" data-sapps></div></div>';
     document.body.appendChild(el);
     var api = { el: el, tile: null, get: null, pick: null };
     var tp = rsTape(el.querySelector('[data-ruler]'), { min: 0, max: 100, step: 1, gap: 6, get: function () { return api.get().vol; }, ok: function () { return !!api.get().on; },
@@ -772,6 +779,9 @@
       el.querySelector('[data-spw]').setAttribute('aria-pressed', !!m.on);
       var pl = el.querySelector('[data-stplay]'); pl.disabled = !m.on; pl.querySelector('svg').innerHTML = m.playing ? TVPAUSE : TVPLAY; pl.querySelector('small').textContent = m.playing ? 'Pause' : 'Play';
       var mu = el.querySelector('[data-stmute]'); mu.disabled = !m.on; mu.querySelector('svg').innerHTML = m.muted ? TVMUTE : TVSND; mu.querySelector('small').textContent = m.muted ? 'Unmute' : 'Mute'; el.querySelectorAll('[data-rk]').forEach(function (b) { b.disabled = !m.on; }); mu.setAttribute('aria-pressed', !!(m.on && m.muted));
+      var sig = TVAPPS.map(function (x) { return x[0] + x[1]; }).join('|'), box = el.querySelector('[data-sapps]');
+      carousel(box); box.toggleAttribute('data-many', TVAPPS.length > 4);
+      if (box._sig !== sig) { box._sig = sig; box.innerHTML = TVAPPS.map(function (x) { return '<button class="rs__tile tv-sheet__app" data-stapp="' + x[0] + '" style="--mc:' + x[2] + ';--ac:' + x[2] + '" aria-label="' + x[1] + '" title="' + x[1] + '">' + tvIcon(x) + '</button>'; }).join(''); }
       el.querySelectorAll('[data-stapp]').forEach(function (b) { b.setAttribute('aria-pressed', !!(m.on && b.dataset.stapp === m.app)); });
       if (!tp.busy && !tp.active) tp.to(m.vol);
     };
