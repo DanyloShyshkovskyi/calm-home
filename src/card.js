@@ -402,18 +402,23 @@
     },
     app: function (card, m, key) { var a = m.apps.filter(function (x) { return x.key === key; })[0]; if (!a) return;
       card._mem.app = key; card.act(copy(m, { on: true, app: key, playing: true, title: a.name }), 'Opening ' + a.name + '…', [KINDS.media_player.openCall(card, m, a)]); },
-    /* volume: one volume_set when the TV has it; otherwise step towards the target and stop once the TV reports it, at most 15 steps */
+    /* volume: one volume_set when the TV has it; otherwise step towards the target and stop once the TV reports it, at most 40 steps */
     vol: function (card, m, v) {
       var id = card._config.entity; v = clamp(v, 0, 100); card._mem.vol = v;
       if (m.feat & F.VOLUME_SET || !(m.feat & F.VOLUME_STEP)) return card.act(copy(m, { vol: v, muted: false }), 'Volume ' + v + '…', [['media_player', 'volume_set', { entity_id: id, volume_level: v / 100 }]]);
       if (v === m.vol) return;
       var up = v > m.vol, run = (card._volRun = (card._volRun || 0) + 1), n = 0;
       card.act(copy(m, { vol: v, muted: false }), 'Volume ' + v + '…', []);
+      var cur = function () { var s = card._hass && card._hass.states[id]; return s && s.attributes.volume_level != null ? Math.round(s.attributes.volume_level * 100) : null; };
+      /* one step at a time: wait until the TV reports the new level (or 1.5 s) before deciding on the next, so it never overshoots */
       (function step() {
         if (run !== card._volRun || !card._hass) return;
-        var s = card._hass.states[id], now = s && s.attributes.volume_level != null ? Math.round(s.attributes.volume_level * 100) : null;
-        if (n >= 15 || (now != null && n > 0 && (up ? now >= v : now <= v))) return;
-        n++; card.call('media_player', up ? 'volume_up' : 'volume_down', { entity_id: id }).then(function () { setTimeout(step, 250); }, function () { card._volRun++; });
+        var now = cur();
+        if (n >= 40 || (now != null && (up ? now >= v : now <= v))) return;
+        n++; card.call('media_player', up ? 'volume_up' : 'volume_down', { entity_id: id }).then(function () {
+          var t0 = Date.now();
+          (function wait() { if (run !== card._volRun) return; var x = cur(); if (x !== now || Date.now() - t0 > 1500) return setTimeout(step, 60); setTimeout(wait, 80); })();
+        }, function () { card._volRun++; });
       })();
     },
     click: function (card, b, m) {
