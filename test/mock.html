@@ -58,8 +58,9 @@
     'media_player.turn_on': function (d) { set(d.entity_id, 'playing'); }, 'media_player.turn_off': function (d) { set(d.entity_id, 'off'); },
     'media_player.select_source': function (d) { set(d.entity_id, 'playing', { app_name: d.source, source: d.source, media_title: d.source + ' home' }); },
     'media_player.volume_set': function (d) { set(d.entity_id, null, { volume_level: d.volume_level, is_volume_muted: false }); },
-    'media_player.volume_up': function (d) { set(d.entity_id, null, { volume_level: Math.min(1, states[d.entity_id].attributes.volume_level + .01) }); },
-    'media_player.volume_down': function (d) { set(d.entity_id, null, { volume_level: Math.max(0, states[d.entity_id].attributes.volume_level - .01) }); },
+    /* a real TV reports the new volume a moment later */
+    'media_player.volume_up': function (d) { setTimeout(function () { set(d.entity_id, null, { volume_level: Math.min(1, states[d.entity_id].attributes.volume_level + .01) }); push(); }, 300); },
+    'media_player.volume_down': function (d) { setTimeout(function () { set(d.entity_id, null, { volume_level: Math.max(0, states[d.entity_id].attributes.volume_level - .01) }); push(); }, 300); },
     'media_player.volume_mute': function (d) { set(d.entity_id, null, { is_volume_muted: d.is_volume_muted }); },
     'media_player.play_media': function (d) { set(d.entity_id, null, { app_id: d.media_content_id, app_name: d.media_content_id }); },
     'media_player.media_play_pause': function (d) { set(d.entity_id, states[d.entity_id].state === 'playing' ? 'paused' : 'playing'); },
@@ -96,6 +97,7 @@
     var slot = document.createElement('div'); slot.className = 'slot'; slot.style.gridColumn = 'span ' + x[1]; slot.style.gridRow = 'span ' + x[2];
     var host = slot.attachShadow({ mode: 'open' });   /* like HA: every card lives inside someone else's shadow root */
     var el = document.createElement(x[0].type.replace('custom:', '')); el.setConfig(Object.assign({}, x[0], { columns: x[1], rows: x[2] })); el.style.height = '100%'; el.dataset.i = i;
+    el.preview = false; el.layout = 'grid'; el.editMode = false;   /* HA sets these on every card */
     host.appendChild(el); view.appendChild(slot); cards.push(el);
   });
   push();
