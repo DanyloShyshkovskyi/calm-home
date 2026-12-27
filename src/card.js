@@ -284,11 +284,21 @@
     click: function (card, b, m) { if (b.hasAttribute('data-lk')) return KINDS.lock.tap(card, m); }
   };
 
+  /* meal times from an entity, so a schedule that shifts is followed: JSON like {"07:00": "2026-12-27"} or ["07:00", "17:00"],
+     a list in the attributes (meals / times), or plain text "07:00, 11:00, 17:00". Anything unreadable falls back to the static list. */
+  function mealsFrom(s) {
+    if (!s) return null; var raw = s.attributes && (s.attributes.meals || s.attributes.times), list = null;
+    if (Array.isArray(raw)) list = raw;
+    else { try { var j = JSON.parse(s.state); list = Array.isArray(j) ? j : j && typeof j === 'object' ? Object.keys(j) : null; } catch (e) { list = String(s.state).match(/\b\d{1,2}:\d{2}\b/g); } }
+    list = (list || []).map(function (x) { return typeof x === 'string' ? x : x && x.time ? x : null; }).filter(function (x) { var t = typeof x === 'string' ? x : x && x.time; return t && /^\d{1,2}:\d{2}/.test(t); });
+    var seen = {}; list = list.filter(function (x) { var t = typeof x === 'string' ? x : x.time; if (seen[t]) return false; seen[t] = 1; return true; });
+    return list.length ? list : null;
+  }
   KINDS.feeder = {
     domains: ['button', 'script', 'input_button'], grid: { columns: 6, rows: 3 }, kit: 'feed', noWait: true,
     model: function (card) {
       var cfg = card._config, hs = card._hass.states, now = minsNow(), feedE = hs[cfg.entity];
-      var meals = (cfg.meals || ['07:00', '11:00', '17:00']).map(function (x) { var o = typeof x === 'string' ? { time: x } : x; return { t: hhmmToMin(o.time), p: o.portions || cfg.portions || 1 }; });
+      var meals = (mealsFrom(hs[cfg.meals_entity]) || cfg.meals || ['07:00', '11:00', '17:00']).map(function (x) { var o = typeof x === 'string' ? { time: x } : x; return { t: hhmmToMin(o.time), p: o.portions || cfg.portions || 1 }; }).sort(function (a, b) { return a.t - b.t; });
       var skip = cfg.skip_entity && hs[cfg.skip_entity] && hs[cfg.skip_entity].state === 'on';
       var lastT = null; if (cfg.last_fed_entity && hs[cfg.last_fed_entity]) { var d = new Date(hs[cfg.last_fed_entity].state); if (!isNaN(d)) lastT = d.getHours() * 60 + d.getMinutes(); }
       var nextI = -1; meals.forEach(function (x, i) { x.done = x.t <= now; if (!x.done && nextI < 0) nextI = i; });
@@ -318,7 +328,7 @@
       var sh = K.feedSheet();
       sh.open(card._tile, function () { return card.view(); }, function (o) { var m = card.model(); if (o.feed) KINDS.feeder.feed(card, m, o.feed); else if (o.skip != null) KINDS.feeder.skip(card, m); sh.draw(); });
     },
-    states: function (card) { var c = card._config; return [c.entity, c.food_entity, c.skip_entity, c.last_fed_entity].filter(Boolean); }
+    states: function (card) { var c = card._config; return [c.entity, c.food_entity, c.skip_entity, c.last_fed_entity, c.meals_entity].filter(Boolean); }
   };
 
   var ANG = [-50, -112, -150, -80];
@@ -605,7 +615,7 @@
     humidifier: [E('entity', 'humidifier', 'Humidifier'), E('humidity_entity', 'sensor', 'Room humidity (optional)'), E('water_entity', null, 'Water level or tank empty (optional)')],
     vacuum: [E('entity', 'vacuum', 'Vacuum'), E('battery_entity', 'sensor', 'Battery (optional)')],
     lock: [E('entity', 'lock', 'Lock'), E('door_entity', 'binary_sensor', 'Door contact (optional)'), E('battery_entity', 'sensor', 'Battery (optional)')],
-    feeder: [E('entity', ['button', 'input_button', 'script'], 'Feed button or script'), E('food_entity', null, 'Food level or low-food sensor (optional)'), E('skip_entity', 'input_boolean', 'Skip next meal (optional)'), E('last_fed_entity', 'sensor', 'Last fed (optional)'), E('portions_entity', 'number', 'Portions (optional)'), { name: 'portions', label: 'Portions for Feed now', selector: { number: { min: 1, max: 10, mode: 'box' } } }],
+    feeder: [E('entity', ['button', 'input_button', 'script'], 'Feed button or script'), E('food_entity', null, 'Food level or low-food sensor (optional)'), E('meals_entity', ['input_text', 'sensor'], 'Meal times from an entity (optional)'), E('skip_entity', 'input_boolean', 'Skip next meal (optional)'), E('last_fed_entity', 'sensor', 'Last fed (optional)'), E('portions_entity', 'number', 'Portions (optional)'), { name: 'portions', label: 'Portions for Feed now', selector: { number: { min: 1, max: 10, mode: 'box' } } }],
     presence: [{ name: 'people', label: 'People', selector: { entity: { domain: 'person', multiple: true } } }, E('away_entity', 'input_boolean', 'Away mode (optional)'), E('guests_entity', 'input_boolean', 'Guests (optional)')],
     media_player: [E('entity', 'media_player', 'TV'), E('remote_entity', 'remote', 'Remote, for the d-pad (optional)')],
     timer: [E('entity', 'timer', 'Timer helper'), E('device', null, 'Device it runs'), { name: 'minutes', label: 'Tap starts (minutes)', selector: { number: { min: 1, max: 480, mode: 'box' } } }]
@@ -624,7 +634,7 @@
         var self = this; this._form.addEventListener('value-changed', function (e) { self.changed(e.detail.value); });
         this._note = document.createElement('p'); this._note.style.cssText = 'margin:12px 4px 0;color:var(--secondary-text-color);font-size:13px'; this.appendChild(this._note); }
       this._form.hass = this._hass; this._form.schema = schema; this._form.data = data;
-      this._note.textContent = { vacuum: 'Rooms: add them in YAML (name, area, and the service that cleans that room).', feeder: 'Meal times: add "meals" in YAML, e.g. 07:00, 11:00, 17:00.', presence: 'Distance, direction and room per person: add them in YAML.', media_player: 'App buttons follow the TV\u2019s source list; set "apps" in YAML to choose.' }[k] || '';
+      this._note.textContent = { vacuum: 'Rooms: add them in YAML (name, area, and the service that cleans that room).', feeder: 'Meal times: pick an entity above, or add "meals" in YAML, e.g. 07:00, 11:00, 17:00.', presence: 'Distance, direction and room per person: add them in YAML.', media_player: 'App buttons follow the TV\u2019s source list; set "apps" in YAML to choose.' }[k] || '';
     }
     changed(v) {
       var c = copy(this._config), old = kindOf(c);
