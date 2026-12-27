@@ -98,7 +98,7 @@
       var sh = K.lightSheet();
       sh.open(card._tile, function () { return card.view(); }, function (o) {
         var m = card.model();
-        if (o.live) { card.preview(copy(m, { on: true, level: o.level })); return sh.draw(); }
+        if (o.live) { card._showLive(copy(m, { on: true, level: o.level })); return sh.draw(); }
         if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.light.drag.commit(card, m, p.level); return sh.draw(); }
         if (o.power) KINDS.light.tap(card, m);
         else if (o.mood) { var md = K.MOODS.filter(function (x) { return x[0] === o.mood; })[0]; card.act(copy(m, { on: true, level: md[2], col: md[3] }), md[1] + '…', [lightOnCall(m, { level: md[2], col: md[3] })]); }
@@ -160,7 +160,7 @@
       var sh = K.acSheet(), id = card._config.entity;
       sh.open(card._tile, function () { return card.view(); }, function (o) {
         var m = card.model();
-        if (o.live) { card.preview(copy(m, { target: o.target })); return sh.draw(); }
+        if (o.live) { card._showLive(copy(m, { target: o.target })); return sh.draw(); }
         if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.climate.setT(card, m, p.target); return sh.draw(); }
         if (o.power) KINDS.climate.tap(card, m);
         else if (o.mode) card.act(copy(m, { on: true, mode: o.mode }), o.mode + '…', [['climate', 'set_hvac_mode', { entity_id: id, hvac_mode: HVAC_BACK[o.mode] }]]);
@@ -200,7 +200,7 @@
       var sh = K.humSheet();
       sh.open(card._tile, function () { return card.view(); }, function (o) {
         var m = card.model();
-        if (o.live) { card.preview(copy(m, { target: o.target })); return sh.draw(); }
+        if (o.live) { card._showLive(copy(m, { target: o.target })); return sh.draw(); }
         if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.humidifier.setH(card, m, p.target); return sh.draw(); }
         if (o.power) KINDS.humidifier.tap(card, m);
         else if (o.mode) card.act(copy(m, { on: true, mode: o.mode }), o.mode + '…', [['humidifier', 'set_mode', { entity_id: card._config.entity, mode: o.mode }]]);
@@ -424,7 +424,7 @@
       var sh = K.tvSheet(), id = card._config.entity, rem = card._config.remote_entity;
       sh.open(card._tile, function () { return card.view(); }, function (o) {
         var m = card.model();
-        if (o.live) { card.preview(copy(m, { vol: o.vol, muted: false })); return sh.draw(); }
+        if (o.live) { card._showLive(copy(m, { vol: o.vol, muted: false })); return sh.draw(); }
         if (o.commit) { var p = card._live; card._live = null; if (p) KINDS.media_player.vol(card, m, p.vol); return sh.draw(); }
         if (o.power) KINDS.media_player.tap(card, m);
         /* a TV that only says "on" never confirms play/pause, so just send it instead of waiting for an answer */
@@ -549,7 +549,7 @@
       if (state !== this._state || (state === 'loading' && this.pending && this.pending.note !== this._note)) { this._state = state; this._note = this.pending && this.pending.note; K.setState(t, state || null, this._note); }
       if (this._sheet && this._sheet.tile === t && this._sheet.draw) { try { this._sheet.draw(); } catch (e) { } }
     }
-    preview(pv) { this._live = pv; this._tile.classList.add('is-drag'); this.draw(pv); }
+    _showLive(pv) { this._live = pv; this._tile.classList.add('is-drag'); this.draw(pv); }
     call(d, s, data) { return this._hass.callService(d, s, data); }
     /* One continuous motion: the change shows on tap, HA catches up, the confirm only lets it finish. The last change wins. */
     act(preview, note, calls, opts) {
@@ -603,7 +603,7 @@
       t.addEventListener('pointermove', function (e) {
         if (!g) return; var dx = e.clientX - g.x, dy = e.clientY - g.y;
         if (!g.moved && Math.hypot(dx, dy) > 8) { g.moved = true; clearTimeout(g.hold); t.classList.remove('is-pressing', 'is-holding'); if (g.v0 != null && !g.btn && Math.abs(dx) > Math.abs(dy)) { g.drag = true; try { t.setPointerCapture(e.pointerId); } catch (x) { } } }
-        if (g.drag) { var m = self.model(), v = K2.drag.at(m, g.v0, dx / g.w); g.v = v; self.preview(K2.drag.preview(m, v)); }
+        if (g.drag) { var m = self.model(), v = K2.drag.at(m, g.v0, dx / g.w); g.v = v; self._showLive(K2.drag.preview(m, v)); }
       });
       var end = function () {
         if (!g) return; clearTimeout(g.hold); t.classList.remove('is-pressing', 'is-holding');
