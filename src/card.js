@@ -607,6 +607,7 @@
       });
       var end = function () {
         if (!g) return; clearTimeout(g.hold); t.classList.remove('is-pressing', 'is-holding');
+        if (g.moved && !g.drag) { suppress = true; setTimeout(function () { suppress = false; }, 80); }   /* a drag that went nowhere is not a tap */
         if (g.drag) { suppress = true; setTimeout(function () { suppress = false; }, 50); var v = g.v, m = self.model(); self._live = null; t.classList.remove('is-drag'); if (v != null && v !== g.v0) K2.drag.commit(self, m, v); else self.draw(m); }
         g = null;
       };
