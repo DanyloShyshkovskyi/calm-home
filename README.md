@@ -168,10 +168,16 @@ entity: humidifier.bedroom
   guests_entity: input_boolean.guests             # optional
 
 # TV: app buttons come from its source list
+# (Android TV / Google TV works too: apps open by package, volume steps up and down)
 - type: custom:calm-home-card
   kind: media_player
   entity: media_player.tv
   remote_entity: remote.tv                        # optional, powers the d-pad
+  apps:                                           # optional, up to 3
+    - YouTube
+    - Netflix
+    - name: Megogo
+      package: com.megogo.application             # Android TV app to open
 
 # Timer: run a device for a while
 - type: custom:calm-home-card
