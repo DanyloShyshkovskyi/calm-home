@@ -522,6 +522,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: v
 .lx-sheet.open { background: rgb(0 0 0 / .35); pointer-events: auto; visibility: visible; transition: background 300ms; }
 .lx-sheet__p { width: min(430px, 100%); border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--surface); color: var(--ink); padding: 10px 20px calc(24px + env(safe-area-inset-bottom)); transform: translateY(105%); transition: transform 420ms cubic-bezier(.2, .8, .2, 1); box-shadow: 0 -10px 40px rgb(0 0 0 / .15); box-sizing: border-box; }
 .lx-sheet.open .lx-sheet__p { transform: none; }
+.lx-sheet__p { touch-action: none; }
 .lx-sheet__grab { width: 36px; height: 5px; border-radius: 3px; background: var(--surface-sunk); margin: 0 auto 14px; }
 .lx-sheet__h { display: flex; align-items: center; gap: 12px; }
 .lx__bulb { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent); transition: all 600ms var(--ease-out); }

@@ -602,6 +602,38 @@
     api.close = function () { el.classList.remove('open'); api.tile = null; };
     el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && el.classList.contains('open')) api.close(); });
+    rsSwipe(el, api);
+  }
+  /* Drag the sheet down to close it, like iOS: it follows the finger, closes past a third of its height or on a quick flick, and springs back otherwise. */
+  function rsSwipe(el, api) {
+    var g = null, eat = false;
+    el.addEventListener('pointerdown', function (e) {
+      var p = e.target.closest && e.target.closest('.lx-sheet__p');
+      if (!p || e.button > 0 || !el.classList.contains('open') || e.target.closest('[data-ruler], input, textarea, [data-noswipe]')) return;
+      g = { p: p, id: e.pointerId, y: e.clientY, x: e.clientX, dy: 0, on: false, h: p.offsetHeight || 400, ts: [[e.timeStamp, e.clientY]] };
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (!g || e.pointerId !== g.id) return;
+      var dy = e.clientY - g.y, dx = e.clientX - g.x;
+      if (!g.on) { if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { g = null; return; } if (dy < 8) return; g.on = true; g.y = e.clientY; dy = 0; try { el.setPointerCapture(e.pointerId); } catch (x) { } g.p.style.transition = 'none'; el.style.transition = 'none'; }
+      g.dy = dy > 0 ? dy : dy / (1 - dy / 40) / 3;
+      g.p.style.transform = 'translate3d(0,' + g.dy.toFixed(1) + 'px,0)';
+      el.style.background = 'rgb(0 0 0 / ' + (.35 * (1 - Math.max(0, g.dy) / g.h)).toFixed(3) + ')';
+      g.ts.push([e.timeStamp, e.clientY]); if (g.ts.length > 6) g.ts.shift();
+      e.preventDefault();
+    });
+    var end = function (e) {
+      if (!g || e.pointerId !== g.id) return; var d = g; g = null; if (!d.on) return;
+      eat = true; setTimeout(function () { eat = false; }, 50);
+      var a = d.ts[0], b = d.ts[d.ts.length - 1], v = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0, p = d.p;
+      var shut = e.type !== 'pointercancel' && (d.dy > d.h / 3 || (v > .5 && d.dy > 20));
+      p.style.transition = shut ? 'transform ' + Math.round(Math.max(160, Math.min(320, (d.h - d.dy) / Math.max(v, .9)))) + 'ms cubic-bezier(.3,.7,.4,1)' : 'transform 380ms cubic-bezier(.2,.9,.25,1.15)';
+      el.style.transition = ''; el.style.background = '';
+      if (shut) { p.style.transform = 'translate3d(0,105%,0)'; api.close(); setTimeout(function () { if (!el.classList.contains('open')) { p.style.transform = ''; p.style.transition = ''; } }, 420); }
+      else { p.style.transform = ''; setTimeout(function () { p.style.transition = ''; }, 400); }
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('click', function (e) { if (eat) { e.stopPropagation(); e.preventDefault(); } }, true);
   }
   /* AC sheet: target 16–30° in half steps (quarter ticks), mode tiles. */
   var ACIC = {cool:'<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',heat:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',dry:'<path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/>',fan:'<g class="fan"><path d="M12 12c0-3 1-6 4-6s2 4-1 5.5"/><path d="M12 12c3 0 6 1 6 4s-4 2-5.5-1"/><path d="M12 12c0 3-1 6-4 6s-2-4 1-5.5"/><path d="M12 12c-3 0-6-1-6-4s4-2 5.5 1"/></g><circle cx="12" cy="12" r="1.2"/>'};
