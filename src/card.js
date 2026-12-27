@@ -133,6 +133,26 @@
         m.ids.forEach(function (id) { var L2 = m.Ls[id]; if (!L2.caps.dim) return; p2.Ls[id] = copy(L2, { on: true, level: md[2], col: L2.caps.temp ? md[3] : L2.col }); calls.push(lightOnCall(L2, { level: md[2], col: L2.caps.temp ? md[3] : null })); });
         return card.act(p2, md[1] + '…', calls); }
     },
+    /* hold: every light of the room as a small light card in a sheet */
+    hold: function (card) {
+      var sh = K.roomSheet(), kids = {}, order = '';
+      sh.fill = function (grid) {
+        var m = card.model(); if (!m) return; var key = m.ids.join(',');
+        if (key !== order) {
+          order = key; grid.textContent = ''; kids = {};
+          KINDS.room.ents(card).forEach(function (e) {
+            var id = typeof e === 'string' ? e : e.entity; if (!card._hass.states[id]) return;
+            var cell = document.createElement('div'), el = document.createElement('calm-home-card');
+            el.setConfig({ type: 'custom:calm-home-card', kind: 'light', entity: id, name: (typeof e === 'object' && e.name) || undefined, theme: card._config.theme, columns: 4, rows: 2 });
+            el.style.height = '100%';
+            el.hold = function () { sh.close(); CalmHomeCard.prototype.hold.call(this); };   /* the light's own sheet takes over */
+            cell.appendChild(el); grid.appendChild(cell); kids[id] = el;
+          });
+        }
+        Object.keys(kids).forEach(function (id) { if (kids[id]._hass !== card._hass) kids[id].hass = card._hass; });
+      };
+      sh.open(card._tile, function () { return card.model(); }, function (o) { if (o.power) KINDS.room.tap(card, card.model()); });
+    },
     states: function (card) { return KINDS.room.ents(card).map(function (e) { return typeof e === 'string' ? e : e.entity; }); }
   };
 
@@ -584,7 +604,7 @@
       setTimeout(function () { t.classList.remove('is-filled', 'is-done-off'); }, 900);
     }
     hold() { if (!this._K.hold) return; this._sheet = null; this._K.hold(this); this._sheet = this._sheetFor(); }
-    _sheetFor() { var map = { light: K.lightSheet, climate: K.acSheet, humidifier: K.humSheet, vacuum: K.vacSheet, feeder: K.feedSheet, presence: K.presSheet, media_player: K.tvSheet }; return map[this._kind] ? map[this._kind]() : null; }
+    _sheetFor() { var map = { light: K.lightSheet, climate: K.acSheet, humidifier: K.humSheet, vacuum: K.vacSheet, feeder: K.feedSheet, presence: K.presSheet, media_player: K.tvSheet, room: K.roomSheet }; return map[this._kind] ? map[this._kind]() : null; }
     wire() {
       var self = this, t = this._tile, K2 = this._K, g = null, suppress = false;
       var blocked = function () { return self._state === 'unavailable'; };
