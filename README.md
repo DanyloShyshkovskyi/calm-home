@@ -112,7 +112,7 @@ entity: humidifier.bedroom
   kind: light
   entity: light.desk
 
-# Room: all its lights in one card, with moods
+# Room: all its lights in one card, with moods. Hold it to see every light as its own row.
 - type: custom:calm-home-card
   kind: room
   name: Living room
