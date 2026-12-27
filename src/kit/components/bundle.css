@@ -563,13 +563,24 @@ body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: v
 .ch-ft.lx.rm .rm__g { opacity: var(--o, 0); }
 [data-theme="dark"] .ch-ft.lx.rm .rm__g { opacity: calc(var(--o, 0) * .7); }
 .ch-ft.lx.rm[data-state="unavailable"] .rm__g { opacity: 0; }
-.ch-ft.lx .rm__l button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; background: var(--surface); overflow: hidden; }
-.ch-ft.lx .rm__l button i { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .35; transition: background 600ms var(--ease-out), box-shadow 600ms var(--ease-out), opacity 600ms var(--ease-out); }
+.ch-ft.lx .rm__l button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; padding: 0 10px; background: var(--surface); overflow: hidden; }
+.ch-ft.lx .rm__l button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* each light gets a small lamp: grey when off, its own colour and a soft glow when on */
+.ch-ft.lx .rm__l .rm__ic { flex: 0 0 auto; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .55; transition: stroke 600ms var(--ease-out), opacity 600ms var(--ease-out), filter 600ms var(--ease-out); }
 .ch-ft.lx .rm__l button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.ch-ft.lx .rm__l button[aria-pressed="true"] i { background: var(--d); opacity: 1; box-shadow: 0 0 8px var(--d); }
+.ch-ft.lx .rm__l button[aria-pressed="true"] .rm__ic { stroke: var(--d); opacity: 1; filter: drop-shadow(0 0 4px var(--d)); }
+/* pills share the row evenly; with 4 or more lights they keep a fixed width and the row swipes sideways, showing half of the next one as a hint */
+.ch-ft.lx .rm__l { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x pan-y; overscroll-behavior-x: contain; margin-inline: -14px; padding-inline: 14px; --fl: 0px; --fr: 0px;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
+.ch-ft.lx .rm__l::-webkit-scrollbar { display: none; }
+.ch-ft.lx .rm__l button { flex: 1 1 0; }
+.ch-ft.lx .rm__l[data-many] button { flex: 0 0 calc((100% - 3 * var(--space-8)) / 3.3); }
+/* free swipe; a soft fade on whichever side still has lights past the edge */
+.ch-ft.lx .rm__l.more-l { --fl: 28px; }
+.ch-ft.lx .rm__l.more-r { --fr: 28px; }
 .ch-ft.lx .rm__m .ch-btn { min-width: 0; padding: 0 4px; font-size: 13px; }
 .ch-ft.lx .rm__m .ch-btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-@container (max-width: 205px) { .ch-ft.lx .rm__m { display: none !important; } .ch-ft.lx .rm__l button i { display: none; } }
+@container (max-width: 205px) { .ch-ft.lx .rm__m { display: none !important; } .ch-ft.lx .rm__l .rm__ic { display: none; } }
 @container (max-width: 269px) { .ch-ft.lx .rm__m { gap: 6px; } .ch-ft.lx .rm__m .ch-btn { font-size: 12px; padding: 0 2px; } }
 .ch-ft.is-tm[data-state="unavailable"] .rm__l, .ch-ft.is-tm[data-state="unavailable"] .rm__m { opacity: .4; pointer-events: none; }
 

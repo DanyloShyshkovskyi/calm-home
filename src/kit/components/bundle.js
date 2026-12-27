@@ -143,7 +143,7 @@
         '<div class="ch-tm ch-tm--lx"><span class="ch-icon ch-tm__icon" data-hue="amber">' + icon('room') + '</span>' +
         '<div class="ch-tm__text"><span class="ch-tm__name">' + ROOM.name + '</span><span class="ch-tm__line"><span class="ch-tm__norm" data-l="line"></span><span class="ch-tm__stat" data-status></span></span></div>' +
         '<div class="ch-tm__big"><span class="ch-tm__val"><b data-l="big"></b><span data-l="unit"></span></span><span class="ch-tm__alt"><b class="ch-tm__altbig"></b><span class="ch-tm__altsm" data-alt-sm></span></span></div>' +
-        '<div class="ch-tm__presets ch-presets rm__l" role="group" aria-label="Lights">' + ROOM.ids.map(function (id) { return '<button data-rl="' + id + '"><i></i>' + LIGHTS[id].short + '</button>'; }).join('') + '</div>' +
+        '<div class="ch-tm__presets ch-presets rm__l"' + (ROOM.ids.length > 3 ? ' data-many' : '') + ' role="group" aria-label="Lights">' + ROOM.ids.map(function (id) { return '<button data-rl="' + id + '" title="' + LIGHTS[id].short + '"><svg class="rm__ic" viewBox="0 0 24 24" aria-hidden="true">' + P.lamp + '</svg><span>' + LIGHTS[id].short + '</span></button>'; }).join('') + '</div>' +
         '<div class="ch-tm__act rm__m">' + MOODS.map(function (x) { return '<button class="ch-btn" data-rmood="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
         '</div></div>';
     },
@@ -514,6 +514,7 @@
   function joinNames(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
   function drawRoom(t, Ls) {
     if (!t) return;
+    var rl = t.querySelector('.rm__l'); if (rl && !rl._sc) { rl._sc = 1; var fade = function () { rl.classList.toggle('more-l', rl.scrollLeft > 2); rl.classList.toggle('more-r', rl.scrollLeft + rl.clientWidth < rl.scrollWidth - 2); }; rl.addEventListener('scroll', fade, { passive: true }); requestAnimationFrame(fade); }
     var ids = ROOM.ids, on = ids.filter(function (id) { return Ls[id].on; }), n = on.length, mx = 0, gs = t.querySelectorAll('.rm__g');
     ids.forEach(function (id, i) {
       var L = Ls[id], lv = L.on ? ((L.caps || ALLCAPS).dim ? L.level / 100 : .7) : 0, c = colourOf(L.col)[2]; if (lv > mx) mx = lv;
