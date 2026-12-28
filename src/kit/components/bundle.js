@@ -422,8 +422,9 @@
       case 'cleaning': return [w + ' · ' + Math.floor(m.area) + ' of ' + vPlan(m) + ' m² · battery ' + b, w + ' · ' + pc + ' done', pc + ' done'];
       case 'paused': return ['Paused in ' + w + ' · ' + pc + ' done', 'Paused · ' + pc, pc + ' done'];
       case 'returning': return ['Heading to the dock · battery ' + b, 'To the dock · ' + b, 'To the dock'];
-      case 'stuck': return ['Stuck in ' + w + ' · help it out', 'Stuck · help it out', 'Help it'];
+      case 'stuck': return [(m.fault && m.fault.text ? 'Stuck · ' + m.fault.text : 'Stuck in ' + w + ' · help it out'), 'Stuck · help it out', 'Help it'];
     }
+    if (m.note) return [(m.bat < 100 ? 'Charging · ' + b : 'Ready') + ' · ' + m.note.toLowerCase(), m.note, m.note];
     return m.bat < 100 ? ['Charging · ' + b + ' · cleaned ' + ago(m.last), 'Charging · ' + b, b] : ['Ready · cleaned ' + ago(m.last), 'Ready · cleaned ' + short(m.last) + ' ago', 'Ready'];
   }
   var VWORD = { docked: 'Docked', cleaning: 'Cleaning', paused: 'Paused', returning: 'Docking', stuck: 'Stuck' };
@@ -433,13 +434,18 @@
     t.style.setProperty('--c', VCOL[m.st]); t.setAttribute('data-mode', m.st);
     t.classList.toggle('is-on', act); t.classList.toggle('is-off', !act); t.setAttribute('aria-pressed', m.st === 'cleaning'); t.classList.toggle('is-charging', m.st === 'docked' && m.bat < 100);
     t.style.setProperty('--bat', (m.bat / 100).toFixed(2)); vacSpin(t);
+    t._vm = m; t.classList.toggle('is-note', !!m.note && m.st !== 'stuck' && !m.part);
     lightNumber(t, q('big'), q('unit'), VWORD[m.st], '');
     tiers(q('line'), vacLine(m));
     t.querySelectorAll('[data-vroom]').forEach(function (b) { b.setAttribute('aria-pressed', !!((m.st === 'cleaning' || m.st === 'paused' || m.st === 'stuck') && m.rooms.length === 1 && m.rooms[0] === b.dataset.vroom)); });
     var go = t.querySelector('[data-vgo]'); if (go) { go.textContent = m.st === 'cleaning' ? 'Pause' : m.st === 'paused' || m.st === 'stuck' ? 'Resume' : 'Start'; go.classList.toggle('ch-btn--primary', m.st !== 'cleaning'); }
     var dk = t.querySelector('[data-vdock]'); if (dk) dk.disabled = m.st === 'docked' || m.st === 'returning';
   }
-  function vacText(st, note) {
+  function vacText(st, note, t) {
+    var m = t && t._vm;
+    if (st === 'attention' && m && m.st === 'stuck') { var w = m.rooms && m.rooms.length && m.rooms[0] !== 'all' && VROOMS[m.rooms[0]] ? vWhere(m) : ''; return [m.fault && m.fault.text ? 'Stuck · ' + m.fault.text : 'Stuck' + (w ? ' in ' + w : '') + ' · help it out', 'Stuck · help it out', 'Help it', 'Stuck']; }
+    if (st === 'attention' && m && m.note && !m.part) return [m.note, m.note, m.note, m.note];
+    if (st === 'attention' && m && m.part) { var p = m.part, n = p.name.charAt(0).toUpperCase() + p.name.slice(1), sh = n.split(' ').pop(); sh = sh.charAt(0).toUpperCase() + sh.slice(1); return [n + ' ' + p.pct + '% · ' + (p.hours != null ? p.hours + ' h left' : 'replace soon'), 'Replace the ' + p.name.toLowerCase(), sh + ' ' + p.pct + '%', sh + ' ' + p.pct + '%']; }
     switch (st) {
       case 'loading': var l = note || 'Working…'; return [l, l, l.replace(/ .*…$/, '…')];
       case 'unavailable': return ['No connection · check Wi-Fi', 'No connection', 'Offline', 'Offline'];
@@ -836,8 +842,9 @@
     el.innerHTML = '<div class="lx-sheet__p" role="dialog" aria-label="Robot vacuum"><div class="lx-sheet__grab"></div>' +
       '<div class="lx-sheet__h"><span class="lx__bulb ac__bulb">' + VCICON + '</span><div><b data-sn>Robot vacuum</b><span data-s></span></div></div>' +
       '<div class="vc-sheet__bat"><i></i><span data-sbat></span></div>' +
-      '<p class="lx-sheet__sec">Rooms</p><div class="vc-sheet__rooms">' + rooms.map(function (k) { return '<button class="rs__tile vc-sheet__room" data-svr="' + k + '" style="--mc:#8b6cf0"><b>' + VROOMS[k][1] + '</b><small>' + VROOMS[k][2] + ' m²</small></button>'; }).join('') + '</div>' +
+      (rooms.length ? '<p class="lx-sheet__sec">Rooms</p>' : '') + '<div class="vc-sheet__rooms"' + (rooms.length ? '' : ' hidden') + '>' + rooms.map(function (k) { return '<button class="rs__tile vc-sheet__room" data-svr="' + k + '" style="--mc:#8b6cf0"><b>' + VROOMS[k][1] + '</b><small>' + VROOMS[k][2] + ' m²</small></button>'; }).join('') + '</div>' +
       '<p class="lx-sheet__sec">Power</p><div class="rs__tiles">' + VPOWER.map(function (x, i) { return '<button class="rs__tile vc-sheet__pw" data-svp="' + x[0] + '" style="--mc:#8b6cf0"><span class="vc-sheet__lv">' + [0, 1, 2, 3].map(function (j) { return '<i' + (j <= i ? ' class="on"' : '') + '></i>'; }).join('') + '</span>' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div data-sparts></div>' +
       '<div class="vc-sheet__go"><button class="vc-sheet__main" data-svgo></button><button class="vc-sheet__home" data-svhome>Send home</button></div></div>';
     document.body.appendChild(el);
     var api = { el: el, tile: null, get: null, pick: null, sel: null };
@@ -853,6 +860,12 @@
       var plan = sel.length ? sel.reduce(function (a, r) { return a + VROOMS[r][2]; }, 0) : VROOMS.all[2], mins = Math.round(plan * 1.4);
       el.querySelector('[data-svgo]').textContent = m.st === 'cleaning' ? 'Pause' : busyNow ? 'Resume' : (sel.length ? 'Clean ' + (sel.length === 1 ? VROOMS[sel[0]][1] : sel.length + ' rooms') : 'Clean everything') + ' · about ' + mins + ' min';
       el.querySelector('[data-svhome]').hidden = m.st === 'docked' || m.st === 'returning';
+      var pp = el.querySelector('[data-sparts]'), parts = m.parts || [], sig = JSON.stringify(parts) + '|' + (api.ask || '');
+      if (pp._sig !== sig) { pp._sig = sig;
+        pp.innerHTML = parts.length ? '<p class="lx-sheet__sec">Parts</p><div class="vc-parts">' + parts.map(function (x) {
+          return '<div class="vc-part' + (x.warn ? ' is-worn' : '') + '" style="--p:' + Math.max(0, Math.min(100, x.pct)) / 100 + '"><div class="vc-part__t"><b></b><span>' + x.pct + '%' + (x.hours != null ? ' · ' + x.hours + ' h left' : '') + '</span></div><i></i>' +
+            (x.reset && x.warn ? '<button class="vc-part__reset" data-svreset="' + x.key + '">' + (api.ask === x.key ? 'Tap again to reset' : 'Replaced it') + '</button>' : '') + '</div>'; }).join('') + '</div>' : '';
+        pp.querySelectorAll('.vc-part b').forEach(function (b, i) { b.textContent = parts[i].name; }); }
     };
     api.open = rsOpen(api, el); rsBase(el, api);
     el.addEventListener('click', function (e) {
@@ -862,6 +875,7 @@
       if (b.dataset.svp) return api.pick({ power: b.dataset.svp });
       if (b.hasAttribute('data-svgo')) return api.pick({ go: true, rooms: (api.sel && api.sel.length) ? api.sel.slice() : ['all'] });
       if (b.hasAttribute('data-svhome')) return api.pick({ home: true });
+      if (b.dataset.svreset) { if (api.ask !== b.dataset.svreset) { api.ask = b.dataset.svreset; clearTimeout(api._askT); api._askT = setTimeout(function () { api.ask = null; api.draw(); }, 4000); return api.draw(); } api.ask = null; return api.pick({ reset: b.dataset.svreset }); }
     });
     return vsheet = api;
   }
@@ -991,7 +1005,7 @@
     if (tile.dataset.kind === 'timer' || tile.dataset.kind === 'light' || tile.dataset.kind === 'room' || tile.dataset.kind === 'lock' || tile.dataset.kind === 'ac' || tile.dataset.kind === 'hum' || tile.dataset.kind === 'vac' || tile.dataset.kind === 'feed' || tile.dataset.kind === 'pres' || tile.dataset.kind === 'tv') {
       /* keep the last text while fading out, so nothing blinks empty. Three lengths; CSS shows the one that fits. */
       if (st) {
-        var tt = tile.dataset.kind === 'tv' ? tvText(st, note) : tile.dataset.kind === 'pres' ? presText(st, note) : tile.dataset.kind === 'feed' ? feedText(st, note) : tile.dataset.kind === 'vac' ? vacText(st, note) : tile.dataset.kind === 'hum' ? humText(st, note) : tile.dataset.kind === 'ac' ? acText(st, note) : tile.dataset.kind === 'lock' ? lockText(st, note, tile._lk) : tile.dataset.kind !== 'timer' ? lightText(st, note, tile.classList.contains('is-on')) : timerText(st, note);
+        var tt = tile.dataset.kind === 'tv' ? tvText(st, note) : tile.dataset.kind === 'pres' ? presText(st, note) : tile.dataset.kind === 'feed' ? feedText(st, note) : tile.dataset.kind === 'vac' ? vacText(st, note, tile) : tile.dataset.kind === 'hum' ? humText(st, note) : tile.dataset.kind === 'ac' ? acText(st, note) : tile.dataset.kind === 'lock' ? lockText(st, note, tile._lk) : tile.dataset.kind !== 'timer' ? lightText(st, note, tile.classList.contains('is-on')) : timerText(st, note);
         s.innerHTML = '<span class="t-l"></span><span class="t-m"></span><span class="t-s"></span>';
         s.children[0].textContent = tt[0]; s.children[1].textContent = tt[1]; s.children[2].textContent = tt[2];
         var ab = tile.querySelector('[data-alt-big]'), as = tile.querySelector('[data-alt-sm]');
