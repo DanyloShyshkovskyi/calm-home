@@ -140,6 +140,17 @@ entity: humidifier.bedroom
       area: 12
       action: vacuum.send_command
       data: { command: app_segment_clean, params: [16] }
+  battery_entity: sensor.robot_battery            # optional, if the vacuum has no battery attribute
+  fault_entity: sensor.robot_fault                # optional: shows "Stuck" even when HA says paused
+  ok_values: ["0"]                                # fault values that mean all is fine
+  fault_names: { 18: "something is in the way" }  # optional words for codes
+  fault_notes: { 68: "Low clean water" }          # optional: codes shown as a quiet note, not as stuck
+  consumables:                                    # optional: the most worn part under warn_below shows on the card
+    - entity: sensor.robot_side_brush_left        # life left in %
+      name: Side brush
+      hours_entity: sensor.robot_side_brush_hours # optional
+      reset_entity: button.robot_reset_side_brush # optional: "Replaced it" in the sheet
+      warn_below: 10                              # default 10
 
 # Door lock: tap locks, hold 0.7 s unlocks
 - type: custom:calm-home-card
