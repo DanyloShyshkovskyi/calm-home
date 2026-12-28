@@ -238,8 +238,32 @@
       var bat = cfg.battery_entity ? num(hs[cfg.battery_entity], 100) : (a.battery_level != null ? a.battery_level : 100);
       var area = cfg.area_entity ? num(hs[cfg.area_entity], 0) : (a.cleaned_area || 0);
       var cur = card._mem.vrooms || ['all'];
-      return { name: cfg.name || nameOf(s), st: VST[s.state] || 'docked', bat: bat, rooms: cur, area: area, power: a.fan_speed || 'standard', last: agoMin(s), by: byOf(card._hass, s), ago: agoMin(s), roomList: rooms, fans: a.fan_speed_list || [] };
+      var st = VST[s.state] || 'docked', f = KINDS.vacuum.fault(card), parts = KINDS.vacuum.parts(card), fault = f && !f.note ? f : null;
+      if (fault && st !== 'cleaning') st = 'stuck';
+      return { name: cfg.name || nameOf(s), st: st, fault: fault, note: f && f.note ? f.note : null, parts: parts, part: KINDS.vacuum.worn(parts), bat: bat, rooms: cur, area: area, power: a.fan_speed || 'standard', last: agoMin(s), by: byOf(card._hass, s), ago: agoMin(s), roomList: rooms, fans: a.fan_speed_list || [] };
     },
+    /* A fault sensor (a code or a word) wins over HA's own state: some vacuums report "paused" when they're stuck. */
+    fault: function (card) {
+      var cfg = card._config, f = cfg.fault_entity && card._hass.states[cfg.fault_entity]; if (!f) return null;
+      var v = String(f.state).trim(), ok = (cfg.ok_values || ['0']).map(String).concat(['unknown', 'unavailable', '', 'none', 'no_error', 'ok', 'normal']);
+      if (ok.indexOf(v) >= 0 || ok.indexOf(v.toLowerCase()) >= 0) return null;
+      var notes = cfg.fault_notes || {}, names = cfg.fault_names || {};
+      if (notes[v] != null) return { code: v, note: String(notes[v]) };
+      return { code: v, text: names[v] != null ? String(names[v]) : /^\d+$/.test(v) ? 'error ' + v : v.replace(/_/g, ' ') };
+    },
+    /* Brushes, filter, mop: life left, hours left, and the button that resets the counter after a replacement. */
+    parts: function (card) {
+      var hs = card._hass.states;
+      return (card._config.consumables || []).map(function (c, i) {
+        if (typeof c === 'string') c = { entity: c };
+        var e = hs[c.entity], v = e ? parseFloat(e.state) : NaN; if (isNaN(v)) return null;
+        var h = c.hours_entity && hs[c.hours_entity] ? parseFloat(hs[c.hours_entity].state) : NaN;
+        return { key: 'p' + i, name: c.name || nameOf(e), pct: Math.round(v), hours: isNaN(h) ? null : Math.round(h), warn: v < (c.warn_below != null ? +c.warn_below : 10), reset: c.reset_entity || null };
+      }).filter(Boolean);
+    },
+    /* the most worn part under its threshold */
+    worn: function (parts) { return parts.filter(function (p) { return p.warn; }).sort(function (a, b) { return a.pct - b.pct; })[0] || null; },
+    attention: function (card, m) { return m.st === 'stuck' || !!m.part || !!m.note; },
     ctx: function (m) {
       var all = m.roomList.reduce(function (s, r) { return s + r.area; }, 0) || 40;
       for (var k in K.VROOMS) delete K.VROOMS[k];
@@ -276,6 +300,7 @@
       sh.open(card._tile, function () { return card.view(); }, function (o) {
         var m = card.model();
         if (o.power) card.act(copy(m, { power: o.power }), 'Power ' + o.power + '…', [['vacuum', 'set_fan_speed', { entity_id: id, fan_speed: o.power }]]);
+        else if (o.reset) { var pt = (m.parts || []).filter(function (x) { return x.key === o.reset; })[0]; if (pt && pt.reset) { var d = pt.reset.split('.')[0]; card.act(m, pt.name + ' reset…', [[d === 'input_button' ? 'input_button' : d === 'script' ? 'script' : 'button', d === 'script' ? 'turn_on' : 'press', { entity_id: pt.reset }]]); } }
         else if (o.home) card.act(copy(m, { st: 'returning' }), 'Sending home…', [['vacuum', 'return_to_base', { entity_id: id }]]);
         else if (o.go) { if (m.st === 'docked') KINDS.vacuum.start(card, m, o.rooms); else KINDS.vacuum.go(card, m); }
         sh.draw();
@@ -603,6 +628,8 @@
       else if (s && (s.state === 'unavailable' || s.state === 'unknown')) state = 'unavailable';
       else if (K2.attention && K2.attention(this, m)) state = 'attention';
       else if (this._kind === 'vacuum' && m.st === 'stuck') state = 'attention';
+      var an = state === 'attention' && m ? JSON.stringify([m.st, m.fault || 0, m.note || 0, m.part || 0]) : '';
+      if (an !== this._an) { this._an = an; this._state = null; }
       if (state !== this._state || (state === 'loading' && this.pending && this.pending.note !== this._note)) { this._state = state; this._note = this.pending && this.pending.note; K.setState(t, state || null, this._note); }
       if (this._sheet && this._sheet.tile === t && this._sheet.draw) { try { this._sheet.draw(); } catch (e) { } }
     }
@@ -702,7 +729,7 @@
     room: [{ name: 'entities', label: 'Lights', selector: { entity: { domain: 'light', multiple: true } } }],
     climate: [E('entity', 'climate', 'Air conditioner'), E('temperature_entity', 'sensor', 'Room temperature (optional)')],
     humidifier: [E('entity', 'humidifier', 'Humidifier'), E('humidity_entity', 'sensor', 'Room humidity (optional)'), E('water_entity', null, 'Water level or tank empty (optional)')],
-    vacuum: [E('entity', 'vacuum', 'Vacuum'), E('battery_entity', 'sensor', 'Battery (optional)')],
+    vacuum: [E('entity', 'vacuum', 'Vacuum'), E('battery_entity', 'sensor', 'Battery (optional)'), E('fault_entity', 'sensor', 'Fault or error code (optional)')],
     lock: [E('entity', 'lock', 'Lock'), E('door_entity', 'binary_sensor', 'Door contact (optional)'), E('battery_entity', 'sensor', 'Battery (optional)')],
     feeder: [E('entity', ['button', 'input_button', 'script'], 'Feed button or script'), E('food_entity', null, 'Food level or low-food sensor (optional)'), E('meals_entity', ['input_text', 'sensor'], 'Meal times from an entity (optional)'), E('skip_entity', 'input_boolean', 'Skip next meal (optional)'), E('last_fed_entity', 'sensor', 'Last fed (optional)'), E('portions_entity', 'number', 'Portions (optional)'), { name: 'portions', label: 'Portions for Feed now', selector: { number: { min: 1, max: 10, mode: 'box' } } }],
     presence: [{ name: 'people', label: 'People', selector: { entity: { domain: 'person', multiple: true } } }, E('away_entity', 'input_boolean', 'Away mode (optional)'), E('guests_entity', 'input_boolean', 'Guests (optional)')],
@@ -724,7 +751,7 @@
         var self = this; this._form.addEventListener('value-changed', function (e) { self.changed(e.detail.value); });
         this._note = document.createElement('p'); this._note.style.cssText = 'margin:12px 4px 0;color:var(--secondary-text-color);font-size:13px'; this.appendChild(this._note); }
       this._form.hass = this._hass; this._form.schema = schema; this._form.data = data;
-      this._note.textContent = { vacuum: 'Rooms: add them in YAML (name, area, and the service that cleans that room).', feeder: 'Meal times: pick an entity above, or add "meals" in YAML, e.g. 07:00, 11:00, 17:00.', presence: 'Distance, direction and room per person: add them in YAML.', media_player: 'App buttons follow the TV\u2019s source list; set "apps" in YAML to choose.' }[k] || '';
+      this._note.textContent = { vacuum: 'Rooms, fault codes (ok_values, fault_names, fault_notes) and consumables (brushes, filter) go in YAML; see the README.', feeder: 'Meal times: pick an entity above, or add "meals" in YAML, e.g. 07:00, 11:00, 17:00.', presence: 'Distance, direction and room per person: add them in YAML.', media_player: 'App buttons follow the TV\u2019s source list; set "apps" in YAML to choose.' }[k] || '';
     }
     changed(v) {
       var c = copy(this._config), old = kindOf(c);
