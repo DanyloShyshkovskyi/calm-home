@@ -66,7 +66,7 @@
     var caps = capsOf(s), on = s.state === 'on';
     if (on && s.attributes.brightness != null) mem.level = clamp(Math.round(s.attributes.brightness / 2.55), 1, 100);
     if (on) { var c = colOf(s); if (c) mem.col = c; }
-    return { id: id.replace(/\W/g, '_'), entity: id, name: card._config.name || nameOf(s, id), short: (nameOf(s, id).split(' ')[0]), caps: caps, on: on, level: mem.level, col: mem.col, by: byOf(hass, s), ago: agoMin(s), last: { level: mem.level, col: mem.col } };
+    return { id: id.replace(/\W/g, '_'), entity: id, name: card._config.name || nameOf(s, id), short: (nameOf(s, id).split(' ')[0]), caps: caps, on: on, na: s.state === 'unavailable' || s.state === 'unknown', level: mem.level, col: mem.col, by: byOf(hass, s), ago: agoMin(s), last: { level: mem.level, col: mem.col } };
   }
   function lightOnCall(m, to) {
     var d = { entity_id: m.entity }; if (m.caps.dim && to.level) d.brightness_pct = to.level;
@@ -153,7 +153,9 @@
       };
       sh.open(card._tile, function () { return card.model(); }, function (o) { if (o.power) KINDS.room.tap(card, card.model()); });
     },
-    states: function (card) { return KINDS.room.ents(card).map(function (e) { return typeof e === 'string' ? e : e.entity; }); }
+    states: function (card) { return KINDS.room.ents(card).map(function (e) { return typeof e === 'string' ? e : e.entity; }); },
+    /* done when every light that HA can reach is on or off as the tap asked */
+    matches: function (pv, m) { return pv.ids.every(function (id) { var a = pv.Ls[id], b = m.Ls[id]; return !a || !b || b.na || a.on === b.on; }); }
   };
 
   var HVAC = { cool: 'cool', heat: 'heat', dry: 'dry', fan_only: 'fan', auto: 'cool', heat_cool: 'cool' }, HVAC_BACK = { cool: 'cool', heat: 'heat', dry: 'dry', fan: 'fan_only' };
@@ -615,7 +617,14 @@
       if (this._K.sig && this._K.sig(m) !== this._sig) return this.render();
       this._wrap.setAttribute('data-theme', this.dark() ? 'dark' : 'light');
       var st = this.stamp();
-      if (this.pending && st !== this.pending.stamp) this.settle();
+      if (this.pending && st !== this.pending.stamp) {
+        /* Several lights report one by one: hold the target until all of them match it, so the card never flips back midway.
+           If some never match, let go 8 s after the first one answered. */
+        if (this._K.matches && !this._K.matches(this.pending.preview, m)) {
+          var self = this, pid = this.pending.id; this.pending.stamp = st;
+          if (!this.pending.soft) { this.pending.soft = 1; clearTimeout(this._to); this._to = setTimeout(function () { if (self.pending && self.pending.id === pid) self.settle(); }, 8000); }
+        } else this.settle();
+      }
       this._stamp = st;
       this.draw(this._live || (this.pending && this.pending.preview) || m);
     }
