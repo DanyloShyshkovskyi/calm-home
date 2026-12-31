@@ -5,6 +5,8 @@
 (function () {
   'use strict';
   var C = window.CalmHome, K = C._, VERSION = '__VERSION__';
+  /* In Home Assistant a light is switched on as it was: no night dimming, no colour or level from the card's memory. */
+  K.setNight(false);
   var CSS_SHADOW = __CSS_SHADOW__, CSS_GLOBAL = __CSS_GLOBAL__;
   var CARD_CSS = ':host{display:block;height:100%;min-height:120px;font-family:var(--font-sans);-webkit-font-smoothing:antialiased;color:var(--ink)}' +
     '.wrap{height:100%;display:grid;grid-template:1fr/1fr}.wrap>.ch-ft{grid-column:1/-1!important;grid-row:1/-1!important;min-height:0}' +
@@ -73,6 +75,8 @@
     var cd = to.col ? colData(to.col, m.caps) : {}; for (var k in cd) d[k] = cd[k];
     return ['light', 'turn_on', d];
   }
+  /* a plain tap on: the light comes back with its own last colour, tone and brightness */
+  function plainOn(m) { return ['light', 'turn_on', { entity_id: m.entity }]; }
 
   /* ---------- kinds ---------- */
   var KINDS = {};
@@ -85,7 +89,7 @@
     draw: function (card, t, m) { K.drawLight(t, m); },
     tap: function (card, m) {
       if (m.on) return card.act(copy(m, { on: false }), null, [['light', 'turn_off', { entity_id: m.entity }]], { glow: 'off' });
-      var nx = K.nextOn(m), pv = copy(m, nx); card.act(pv, null, [lightOnCall(m, nx)], { glow: 'on' });
+      card.act(copy(m, { on: true }), null, [plainOn(m)], { glow: 'on' });
     },
     drag: { ok: function (m) { return m.caps.dim; }, value: function (m) { return m.on ? m.level : 0; }, at: function (m, v0, f) { return clamp(Math.round(v0 + f * 100), 1, 100); },
       preview: function (m, v) { return copy(m, { on: true, level: v }); }, commit: function (card, m, v) { card.act(copy(m, { on: true, level: v }), 'Setting ' + v + '%…', [lightOnCall(m, { level: v })], { glow: m.on ? null : 'on' }); } },
@@ -122,13 +126,13 @@
     draw: function (card, t, m) { K.drawRoom(t, m.Ls); },
     tap: function (card, m) {
       var anyOn = m.ids.some(function (id) { return m.Ls[id].on; }), pv = copy(m, { Ls: {} }), calls = [];
-      m.ids.forEach(function (id) { var L = m.Ls[id]; if (anyOn) { pv.Ls[id] = copy(L, { on: false }); if (L.on) calls.push(['light', 'turn_off', { entity_id: L.entity }]); } else { var nx = K.nextOn(L); pv.Ls[id] = copy(L, nx); calls.push(lightOnCall(L, nx)); } });
+      m.ids.forEach(function (id) { var L = m.Ls[id]; if (anyOn) { pv.Ls[id] = copy(L, { on: false }); if (L.on) calls.push(['light', 'turn_off', { entity_id: L.entity }]); } else { pv.Ls[id] = copy(L, { on: true }); calls.push(plainOn(L)); } });
       card.act(pv, anyOn ? 'Turning off…' : 'Turning on…', calls);
     },
     click: function (card, b, m) {
       if (b.dataset.rl) { var L = m.Ls[b.dataset.rl], pv = copy(m, { Ls: copy(m.Ls) }); if (!L) return;
         if (L.on) { pv.Ls[L.id] = copy(L, { on: false }); return card.act(pv, 'Turning off ' + L.short + '…', [['light', 'turn_off', { entity_id: L.entity }]]); }
-        var nx = K.nextOn(L); pv.Ls[L.id] = copy(L, nx); return card.act(pv, 'Turning on ' + L.short + '…', [lightOnCall(L, nx)]); }
+        pv.Ls[L.id] = copy(L, { on: true }); return card.act(pv, 'Turning on ' + L.short + '…', [plainOn(L)]); }
       if (b.dataset.rmood) { var md = K.MOODS.filter(function (x) { return x[0] === b.dataset.rmood; })[0], p2 = copy(m, { Ls: copy(m.Ls) }), calls = [];
         m.ids.forEach(function (id) { var L2 = m.Ls[id]; if (!L2.caps.dim) return; p2.Ls[id] = copy(L2, { on: true, level: md[2], col: L2.caps.temp ? md[3] : L2.col }); calls.push(lightOnCall(L2, { level: md[2], col: L2.caps.temp ? md[3] : null })); });
         return card.act(p2, md[1] + '…', calls); }
