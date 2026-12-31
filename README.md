@@ -175,6 +175,7 @@ entity: humidifier.bedroom
     - entity: person.sam
       distance_entity: sensor.home_sam_distance
       direction_entity: sensor.home_sam_direction_of_travel
+      away_today_entity: sensor.sam_away_today    # optional: time out today, e.g. a History stats sensor (type time, state not_home, start {{ today_at() }})
   away_entity: input_boolean.away_mode            # optional
   guests_entity: input_boolean.guests             # optional
 

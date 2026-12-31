@@ -404,6 +404,7 @@
         var km = 0; if (p.distance_entity && hs[p.distance_entity]) { var ds = hs[p.distance_entity], u = ds.attributes.unit_of_measurement; km = num(ds, 0) / (u === 'm' ? 1000 : u === 'mi' ? .621 : 1); }
         var toward = p.direction_entity && hs[p.direction_entity] && hs[p.direction_entity].state === 'towards';
         var o = { id: 'p' + i, name: nm, ini: nm.charAt(0).toUpperCase(), hue: p.color || PALETTE[i % PALETTE.length], ang: ANG[i % ANG.length], since: (now - agoMin(s) + 1440) % 1440, today: 0 };
+        if (p.away_today_entity && hs[p.away_today_entity]) { var ts = hs[p.away_today_entity], tu = ts.attributes.unit_of_measurement, tv = num(ts, 0); o.today = Math.round(tu === 'h' ? tv * 60 : tu === 's' ? tv / 60 : tu === 'd' ? tv * 1440 : tv); }
         if (st === 'home') { o.st = 'home'; o.room = p.room_entity && hs[p.room_entity] ? hs[p.room_entity].state : 'Home'; }
         else if (toward && km > 0 && km < 30) { o.st = 'coming'; o.km = km; o.eta = Math.max(1, Math.round(km / .5)); }
         else { o.st = 'away'; o.km = km; o.zone = st === 'not_home' ? '' : st.charAt(0).toUpperCase() + st.slice(1); }
@@ -419,7 +420,7 @@
     tap: function (card) { card.hold(); },
     click: function (card, b, m) { if (b.dataset.pmode) return KINDS.presence.mode(card, m, b.dataset.pmode); if (b.dataset.pp) return card.hold(); },
     hold: function (card) { var sh = K.presSheet(); sh.open(card._tile, function () { return card.view(); }, function (o) { if (o.mode) KINDS.presence.mode(card, card.model(), o.mode); sh.draw(); }); },
-    states: function (card) { var c = card._config, out = [c.away_entity, c.guests_entity]; KINDS.presence.people(card).forEach(function (p) { out.push(p.entity, p.distance_entity, p.direction_entity, p.room_entity); }); return out.filter(Boolean); }
+    states: function (card) { var c = card._config, out = [c.away_entity, c.guests_entity]; KINDS.presence.people(card).forEach(function (p) { out.push(p.entity, p.distance_entity, p.direction_entity, p.room_entity, p.away_today_entity); }); return out.filter(Boolean); }
   };
 
   /* Apps the TV card knows: name, Android TV package, colours, icon (Simple Icons path, CC0; Disney+ from Arcticons, CC BY-SA 4.0) or a monogram, names it answers to, and a launch link.
